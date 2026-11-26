@@ -1,0 +1,132 @@
+import { create } from 'zustand';
+
+const SPLIT_STORAGE_KEY = 'git-atlas:split-width-pct';
+const GOAL_PIP_STORAGE_KEY = 'git-atlas:show-goal-pip';
+const WORKSPACE_STORAGE_KEY = 'git-atlas:workspace-v1';
+const PROGRESS_STORAGE_KEY = 'git-atlas:progress-v1';
+const DEFAULT_SPLIT_PCT = 35;
+
+function loadSavedSplitPct(): number {
+  if (typeof window === 'undefined') return DEFAULT_SPLIT_PCT;
+  try {
+    const raw = window.localStorage.getItem(SPLIT_STORAGE_KEY);
+    if (!raw) return DEFAULT_SPLIT_PCT;
+    const num = Number.parseFloat(raw);
+    if (Number.isFinite(num) && num >= 20 && num <= 60) {
+      return num;
+    }
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+  return DEFAULT_SPLIT_PCT;
+}
+
+function loadSavedShowGoalPiP(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(GOAL_PIP_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return true;
+}
+
+function shouldOpenIntroOnStartup(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    if (window.localStorage.getItem(WORKSPACE_STORAGE_KEY)) return false;
+    const rawProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (rawProgress && rawProgress !== '{}') return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return true;
+}
+
+interface UIState {
+  terminalWidthPct: number;
+  selectedCommitId: string | null;
+  showCheatsheet: boolean;
+  showGoalPiP: boolean;
+  goalModalOpen: boolean;
+  levelMapOpen: boolean;
+  levelBuilderOpen: boolean;
+  introModalOpen: boolean;
+  victoryModalOpen: boolean;
+  revealedHintsCount: number;
+
+  setTerminalWidthPct: (pct: number) => void;
+  resetTerminalWidth: () => void;
+  setSelectedCommitId: (id: string | null) => void;
+  toggleCheatsheet: () => void;
+  setShowGoalPiP: (show: boolean) => void;
+  toggleGoalPiP: () => void;
+  setGoalModalOpen: (open: boolean) => void;
+  setLevelMapOpen: (open: boolean) => void;
+  setLevelBuilderOpen: (open: boolean) => void;
+  setIntroModalOpen: (open: boolean) => void;
+  setVictoryModalOpen: (open: boolean) => void;
+  revealNextHint: () => void;
+  resetHints: () => void;
+}
+
+export const useUIStore = create<UIState>((set) => ({
+  terminalWidthPct: loadSavedSplitPct(),
+  selectedCommitId: null,
+  showCheatsheet: false,
+  showGoalPiP: loadSavedShowGoalPiP(),
+  goalModalOpen: false,
+  levelMapOpen: false,
+  levelBuilderOpen: false,
+  introModalOpen: shouldOpenIntroOnStartup(),
+  victoryModalOpen: false,
+  revealedHintsCount: 0,
+
+  setTerminalWidthPct: (pct: number) => {
+    const clamped = Math.min(58, Math.max(22, pct));
+    try {
+      window.localStorage.setItem(SPLIT_STORAGE_KEY, clamped.toFixed(2));
+    } catch {
+      // Ignore storage errors
+    }
+    set({ terminalWidthPct: clamped });
+  },
+
+  resetTerminalWidth: () => {
+    try {
+      window.localStorage.setItem(SPLIT_STORAGE_KEY, String(DEFAULT_SPLIT_PCT));
+    } catch {
+      // Ignore
+    }
+    set({ terminalWidthPct: DEFAULT_SPLIT_PCT });
+  },
+
+  setSelectedCommitId: (id) => set({ selectedCommitId: id }),
+  toggleCheatsheet: () => set((s) => ({ showCheatsheet: !s.showCheatsheet })),
+  setShowGoalPiP: (show) => {
+    try {
+      window.localStorage.setItem(GOAL_PIP_STORAGE_KEY, show ? '1' : '0');
+    } catch {
+      // Ignore
+    }
+    set({ showGoalPiP: show });
+  },
+  toggleGoalPiP: () =>
+    set((s) => {
+      const next = !s.showGoalPiP;
+      try {
+        window.localStorage.setItem(GOAL_PIP_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore
+      }
+      return { showGoalPiP: next };
+    }),
+  setGoalModalOpen: (open) => set({ goalModalOpen: open }),
+  setLevelMapOpen: (open) => set({ levelMapOpen: open }),
+  setLevelBuilderOpen: (open) => set({ levelBuilderOpen: open }),
+  setIntroModalOpen: (open) => set({ introModalOpen: open }),
+  setVictoryModalOpen: (open) => set({ victoryModalOpen: open }),
+  revealNextHint: () => set((s) => ({ revealedHintsCount: s.revealedHintsCount + 1 })),
+  resetHints: () => set({ revealedHintsCount: 0 }),
+}));

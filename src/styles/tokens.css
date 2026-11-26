@@ -1,0 +1,108 @@
+/* ==========================================================================
+   GitAtlas Design Tokens — Looseleaf Hand-Drawn Paper Notebook × Ink Terminal
+   Directly harmonized with @looseleaf official --ll-* CSS variables
+   ========================================================================== */
+
+:root {
+  /* 1. Desk & Paper Surfaces (mapped to Looseleaf official tokens) */
+  --chassis-bg: var(--ll-desk, #a8c8bb);
+  --topbar-bg: var(--ll-pad, #f8f2de);
+  --canvas-bg: var(--ll-graph, #f4f7ef);
+  --surface-card: var(--ll-paper, #f8f5ee);
+  --surface-recessed: var(--ll-paper-shade, #ece6da);
+  --border-subtle: var(--ll-pencil-mark, #8e887f);
+  --border-strong: var(--ll-ink, #2a2420);
+  --text-primary: var(--ll-ink, #2a2420);
+  --text-secondary: var(--ll-ink-soft, #4a423b);
+  --text-muted: var(--ll-pencil-text, #5a554e);
+
+  /* 2. Authentic Warm Ink-Slate Terminal Display */
+  --term-bg: #1c1815;
+  --term-bg-elevated: #231e1a;
+  --term-header: #26201c;
+  --term-border: #3a322b;
+  --term-fg: #f4efe6;
+  --term-muted: #988e82;
+  --term-prompt-user: #86c993;
+  --term-prompt-branch: #f2885c;
+  --term-prompt-detached: #f8dc4c;
+  --term-cmd: #fffdf6;
+  --term-flag: #9ec5eb;
+  --term-cursor: #df6b3c;
+  --term-selection: rgba(223, 107, 60, 0.42);
+  --term-selection-fg: #fffdf6;
+
+  /* 3. Functional & Git DAG Semantic Colors (Looseleaf Inks & Markers) */
+  --signal-orange: var(--ll-marker, #df6b3c);
+  --signal-orange-hover: var(--ll-orange-text, #a4502a);
+  --signal-green: var(--ll-green, #3b7a4b);
+  --signal-blue: var(--ll-ink-you, #2c4f9e);
+  --signal-amber: var(--ll-hi-deep, #a87f0c);
+  --signal-purple: var(--ll-grape, #8f6fd6);
+  --signal-red: var(--ll-red, #c2412d);
+
+  --dag-edge: var(--ll-ink-soft, #4a423b);
+  --dag-edge-merge: var(--ll-green, #3b7a4b);
+  --dag-edge-orphan: var(--ll-pencil-mark, #8e887f);
+  --dag-node-fill: var(--ll-slip, #fbf8f1);
+  --dag-node-stroke: var(--ll-ink, #2a2420);
+  --dag-node-remote-fill: #eef4fb;
+  --dag-node-orphan-fill: #e6dfd1;
+  --dag-node-head-text: #fffdf6;
+  --dag-remote-bg: #eef3f8;
+  --dag-grid-line: rgba(143, 176, 212, 0.34);
+  --dag-remote-grid-line: rgba(44, 79, 158, 0.16);
+
+  /* Semantic DAG Branch / Remote / Tag Chip Tokens (Light) */
+  --dag-branch-main-bg: #2a2420;
+  --dag-branch-main-border: #2a2420;
+  --dag-branch-main-text: #f8f5ee;
+
+  --dag-branch-0-bg: #cfe6a8;
+  --dag-branch-0-border: #3b7a4b;
+  --dag-branch-0-text: #24472d;
+
+  --dag-branch-1-bg: #bcd8f0;
+  --dag-branch-1-border: #2c4f9e;
+  --dag-branch-1-text: #1d366d;
+
+  --dag-branch-2-bg: #f7c08e;
+  --dag-branch-2-border: #a4502a;
+  --dag-branch-2-text: #572814;
+
+  --dag-branch-3-bg: #f6b8b0;
+  --dag-branch-3-border: #c2412d;
+  --dag-branch-3-text: #6e2116;
+
+  --dag-branch-locked-bg: #f6b8b0;
+  --dag-branch-locked-border: #c2412d;
+  --dag-branch-locked-text: #6e2116;
+
+  --dag-remote-branch-bg: #ece5fb;
+  --dag-remote-branch-border: #8f6fd6;
+  --dag-remote-branch-text: #452c7a;
+
+  --dag-tag-bg: var(--ll-sticky-yellow, #f7e38a);
+  --dag-tag-border: var(--ll-hi-deep, #a87f0c);
+  --dag-tag-text: #4a3908;
+
+  /* 4. Typography (Yozai Hand-Written UI Font + Maple Mono NF CN) */
+  --font-sans: "Yozai", "Kevin Sans", sans-serif;
+  --font-display: "Yozai", "Kevin Sans Hand", "Kevin Sans", cursive, sans-serif;
+  --font-mono: "Maple Mono NF CN", "Maple Mono CN", ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", "Noto Sans SC", monospace;
+
+  /* 5. Paper Geometry & Shadows */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 7px;
+  --shadow-tactile: 0 2px 0 rgba(58, 44, 30, 0.18);
+  --shadow-card: 0 4px 14px rgba(58, 44, 30, 0.12), 0 1px 0 rgba(58, 44, 30, 0.14);
+}
+
+/* Prefer Looseleaf native Kevin Sans first when UI is in English, Yozai first when in Chinese */
+:root[data-locale="en"] {
+  --font-hand: "Kevin Sans Hand", "Kevin Sans", "Yozai", cursive, sans-serif;
+  --font-script: "Kevin Sans Script", "Kevin Sans", "Yozai", cursive, sans-serif;
+  --font-type: "Kevin Sans Type", "Kevin Sans", "Yozai", cursive, sans-serif;
+  --font-sans: "Kevin Sans", "Yozai", sans-serif;
+}

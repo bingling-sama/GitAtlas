@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="gitatlas-c3-title gitatlas-c3-desc">
+  <title id="gitatlas-c3-title">GitAtlas Logo — Concept 3: Ink-Slate Terminal Badge</title>
+  <desc id="gitatlas-c3-desc">A dark warm ink-slate terminal tile with a high-contrast cream branching tree connecting marker-orange, prompt-green, and highlighter-yellow commit nodes.</desc>
+  <!-- Outer dark ink-slate tile -->
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1e1a17" stroke="#2a2420" stroke-width="2.5" />
+  <!-- Subtle inner cream stationery frame -->
+  <rect x="7.5" y="7.5" width="49" height="49" rx="10.5" fill="none" stroke="#f8f5ee" stroke-opacity="0.22" stroke-width="1.4" />
+  <!-- Symmetric 3-node branching curves in warm paper cream -->
+  <g fill="none" stroke="#f8f5ee" stroke-width="4.2" stroke-linecap="round">
+    <path d="M 32 27 C 32 36.5, 19.5 32.5, 19.5 44" />
+    <path d="M 32 27 C 32 36.5, 44.5 32.5, 44.5 44" />
+  </g>
+  <!-- Commit nodes -->
+  <circle cx="19.5" cy="45" r="8" fill="#86c993" stroke="#f8f5ee" stroke-width="2.8" />
+  <circle cx="44.5" cy="45" r="8" fill="#f8dc4c" stroke="#f8f5ee" stroke-width="2.8" />
+  <circle cx="32" cy="19.5" r="8.4" fill="#df6b3c" stroke="#f8f5ee" stroke-width="3" />
+</svg>

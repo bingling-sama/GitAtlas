@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="gitatlas-c2-title gitatlas-c2-desc">
+  <title id="gitatlas-c2-title">GitAtlas Logo — Concept 2: Sticky-Note Upward DAG</title>
+  <desc id="gitatlas-c2-desc">A warm yellow sticky-note square held by translucent washi tape, showing an upward-growing Git commit graph splitting from root into main and active HEAD.</desc>
+  <!-- Paper shadow -->
+  <rect x="6.5" y="7.5" width="53" height="52" rx="11" fill="#2a2420" fill-opacity="0.18" />
+  <!-- Sticky note body -->
+  <rect x="5" y="6" width="54" height="53" rx="11" fill="#f7e38a" stroke="#2a2420" stroke-width="3" />
+  <!-- Subtle washi tape on top -->
+  <rect x="21" y="2" width="22" height="8" rx="1.5" fill="#fbf8f1" fill-opacity="0.82" stroke="#8e887f" stroke-width="1.2" transform="rotate(-2 32 6)" />
+  <!-- Upward branching curves (C0 -> main & feat) -->
+  <g fill="none" stroke-width="4.4" stroke-linecap="round">
+    <path d="M 32 45 C 32 34, 19.5 36, 19.5 23.5" stroke="#2a2420" />
+    <path d="M 32 45 C 32 34, 44.5 36, 44.5 23.5" stroke="#2c4f9e" />
+  </g>
+  <!-- Active HEAD dashed ring -->
+  <circle cx="44.5" cy="22.5" r="11.5" fill="none" stroke="#df6b3c" stroke-width="1.8" stroke-dasharray="3.2 2.4" />
+  <!-- Commit nodes -->
+  <circle cx="32" cy="46.5" r="7.5" fill="#fbf8f1" stroke="#2a2420" stroke-width="3.1" />
+  <circle cx="19.5" cy="22.5" r="7.5" fill="#2a2420" stroke="#2a2420" stroke-width="3.1" />
+  <circle cx="19.5" cy="22.5" r="2.2" fill="#f7e38a" />
+  <circle cx="44.5" cy="22.5" r="8" fill="#df6b3c" stroke="#2a2420" stroke-width="3.1" />
+</svg>

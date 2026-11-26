@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { createInitialWorld, executeCommand } from '@/engine/gitEngine';
+import { ALL_CHAPTERS, ALL_LEVELS } from '@/levels/registry';
+import { CHAPTERS_EN, getLocalizedChapter, getLocalizedLevel, LEVELS_EN } from '../index';
+import { messages } from '../messages';
+
+function extractPlaceholders(str: string): string[] {
+  return Array.from(str.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort();
+}
+
+describe('i18n Completeness & Bilingual Audit', () => {
+  it('has 100% key and placeholder parity between zh and en UI dictionaries', () => {
+    const zhKeys = Object.keys(messages.zh).sort();
+    const enKeys = Object.keys(messages.en).sort();
+    expect(enKeys).toEqual(zhKeys);
+
+    for (const key of zhKeys as Array<keyof typeof messages.zh>) {
+      const zhVal = messages.zh[key];
+      const enVal = messages.en[key];
+      expect(zhVal.trim().length, `Empty zh message for ${key}`).toBeGreaterThan(0);
+      expect(enVal.trim().length, `Empty en message for ${key}`).toBeGreaterThan(0);
+      expect(
+        extractPlaceholders(enVal),
+        `Placeholder mismatch for key "${key}"`
+      ).toEqual(extractPlaceholders(zhVal));
+    }
+  });
+
+  it('provides English translations for all 9 chapters', () => {
+    for (const ch of ALL_CHAPTERS) {
+      expect(CHAPTERS_EN[ch.id], `Missing English chapter translation for ${ch.id}`).toBeDefined();
+      const localized = getLocalizedChapter(ch, 'en');
+      expect(localized.title).not.toBe(ch.title);
+      expect(localized.subtitle.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('provides complete English translations for all 43 built-in levels', () => {
+    expect(ALL_LEVELS.length).toBe(43);
+    for (const level of ALL_LEVELS) {
+      expect(LEVELS_EN[level.id], `Missing English level translation for ${level.id}`).toBeDefined();
+      const enLevel = getLocalizedLevel(level, 'en');
+      expect(enLevel.title.length).toBeGreaterThan(0);
+      expect(enLevel.subtitle.length).toBeGreaterThan(0);
+      expect(enLevel.introSlides.length).toBeGreaterThan(0);
+      expect(enLevel.hints.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('produces localized terminal outputs from Git Engine in both zh and en', () => {
+    const w0 = createInitialWorld();
+
+    const zhCommit = executeCommand(w0, 'git commit', 'zh');
+    const enCommit = executeCommand(w0, 'git commit', 'en');
+    expect(zhCommit.output[0].text).toContain('已创建新提交');
+    expect(enCommit.output[0].text).toContain('Created commit');
+
+    const zhErr = executeCommand(w0, 'git unknowncmd', 'zh');
+    const enErr = executeCommand(w0, 'git unknowncmd', 'en');
+    expect(zhErr.output[0].text).toContain('不是受支持的 git 命令');
+    expect(enErr.output[0].text).toContain('is not a supported git command');
+
+    const zhHelp = executeCommand(w0, 'help', 'zh');
+    const enHelp = executeCommand(w0, 'help', 'en');
+    expect(zhHelp.output[0].text).toContain('速查');
+    expect(enHelp.output[0].text).toContain('Command Reference');
+  });
+});
