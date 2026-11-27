@@ -102,6 +102,7 @@ export const messages = {
     'goal.modalTitle': '{title} — 目标提交树',
     'goal.modalHeadDesc': '橙色节点或星号 * 表示本关要求 HEAD 最终停靠位置也需与目标一致。',
     'goal.modalNoHeadDesc': '本关重点校验分支拓扑与指向，不强制限制 HEAD 停靠位置。',
+    'goal.modalInteractHint': '滚轮缩放 · 拖拽平移 · 双击居中',
     'goal.backToWork': '返回操作',
 
     // Level Intro Modal
@@ -449,6 +450,7 @@ export const messages = {
     'goal.modalTitle': '{title} — Target Graph',
     'goal.modalHeadDesc': 'Orange node or * indicates this level also verifies the final HEAD position.',
     'goal.modalNoHeadDesc': 'This level checks branch topology and pointers without restricting HEAD.',
+    'goal.modalInteractHint': 'Scroll to zoom · Drag to pan · Double-click to fit',
     'goal.backToWork': 'Back to Canvas',
 
     // Level Intro Modal

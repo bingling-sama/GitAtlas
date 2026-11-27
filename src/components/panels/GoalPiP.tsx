@@ -11,7 +11,7 @@ import {
   Sparkles,
   Target,
 } from 'lucide';
-import { measureMiniDagBounds, MiniDagSvg } from '@/components/canvas/MiniDagSvg';
+import { InteractiveMiniDag, measureMiniDagBounds, MiniDagSvg } from '@/components/canvas/MiniDagSvg';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -483,7 +483,7 @@ export function GoalPiP() {
           stock="paper"
           tape="both"
           seed={`goal-dialog-${level.id}`}
-          className={`${hasRemoteGoal ? 'sm:max-w-4xl' : 'sm:max-w-2xl'} font-sans`}
+          className={`${hasRemoteGoal ? 'sm:max-w-5xl' : 'sm:max-w-3xl'} font-sans`}
         >
           <DialogHeader>
             <div className="flex items-center gap-2">
@@ -499,32 +499,49 @@ export function GoalPiP() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="h-[390px] rounded-[4px] border border-pencil-mark/60 dag-dot-grid flex overflow-hidden">
-            <div className="flex-1 h-full p-4 relative min-w-0">
+          <div className="h-[min(500px,62vh)] min-h-[360px] rounded-[4px] border border-pencil-mark/60 dag-dot-grid flex overflow-hidden">
+            <div className="flex-1 h-full relative min-w-0">
               {hasRemoteGoal && (
-                <Badge variant="outline" size="sm" seed="dlg-local" className="absolute top-3 left-3">
+                <Badge
+                  variant="outline"
+                  size="sm"
+                  seed="dlg-local"
+                  className="absolute top-3 left-3 z-10 pointer-events-none"
+                >
                   {t('goal.localTag')}
                 </Badge>
               )}
-              <MiniDagSvg repo={goalWorld.local} showHead={showHeadInGoal} />
+              <InteractiveMiniDag
+                repo={goalWorld.local}
+                showHead={showHeadInGoal}
+                topInset={hasRemoteGoal ? 40 : 14}
+              />
             </div>
 
             {goalWorld.origin && (
-              <div className="flex-1 h-full p-4 relative min-w-0 border-l-2 border-dashed border-ink-you/40 dag-remote-grid">
+              <div className="flex-1 h-full relative min-w-0 border-l-2 border-dashed border-ink-you/40 dag-remote-grid">
                 <Badge
                   variant="secondary"
                   size="sm"
                   seed="dlg-origin"
-                  className="absolute top-3 left-3 text-ink-you"
+                  className="absolute top-3 left-3 z-10 pointer-events-none text-ink-you"
                 >
                   {t('goal.originTag')}
                 </Badge>
-                <MiniDagSvg repo={goalWorld.origin} showHead={false} isOrigin />
+                <InteractiveMiniDag
+                  repo={goalWorld.origin}
+                  showHead={false}
+                  isOrigin
+                  topInset={40}
+                />
               </div>
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="sm:items-center sm:justify-between">
+            <span className="text-xs text-pencil-text font-sans">
+              {t('goal.modalInteractHint')}
+            </span>
             <Button
               type="button"
               variant="default"

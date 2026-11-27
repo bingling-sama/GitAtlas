@@ -1,6 +1,15 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Check, Focus, Minus, Plus } from 'lucide';
+import { AppIcon, useTransientIcon } from '@/components/ui/morph-icon';
+import { Paper } from '@/components/ui/paper';
 import type { RepoState } from '@/engine/types';
+import { useI18n } from '@/i18n';
 import { computeDagLayout, type LayoutNode } from '@/layout/dagLayout';
+
+const CAMERA_SPRING = { type: 'spring' as const, stiffness: 280, damping: 30, mass: 0.9 };
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 3.0;
 
 const BRANCH_PALETTE = [
   { bg: 'var(--dag-branch-0-bg)', border: 'var(--dag-branch-0-border)', text: 'var(--dag-branch-0-text)' },
@@ -260,29 +269,23 @@ interface MiniDagSvgProps {
   className?: string;
 }
 
-/**
- * Clean, collision-free Looseleaf ink-style read-only SVG renderer for Goal Trees.
- */
-export function MiniDagSvg({
-  repo,
-  showHead = true,
-  hideOrphans = true,
-  isOrigin = false,
-  compact = false,
-  className = 'w-full h-full',
-}: MiniDagSvgProps) {
-  const scene = useMemo(
-    () => buildMiniScene(repo, { showHead, hideOrphans, isOrigin, compact }),
-    [repo, showHead, hideOrphans, isOrigin, compact]
-  );
-
-  const viewBox = `${scene.bounds.minX} ${scene.bounds.minY} ${scene.bounds.width} ${scene.bounds.height}`;
+function MiniDagSceneLayers({
+  scene,
+  showHead,
+  isOrigin,
+  compact,
+}: {
+  scene: ComputedMiniScene;
+  showHead: boolean;
+  isOrigin: boolean;
+  compact: boolean;
+}) {
   const r = scene.radius;
   const refGap = compact ? 30 : 32;
   const refStep = 27;
 
   return (
-    <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className={className}>
+    <>
       {/* LAYER 1: Edges */}
       {scene.edges.map((edge) => (
         <path
@@ -335,7 +338,7 @@ export function MiniDagSvg({
               fill={highlightHead ? 'var(--dag-node-head-text)' : 'var(--ll-ink)'}
               fontSize={compact ? 13 : 12}
               fontWeight={700}
-              className="font-mono-tabular"
+              className="font-mono-tabular pointer-events-none"
             >
               {node.id}
             </text>
@@ -383,7 +386,7 @@ export function MiniDagSvg({
                       fill={ref.text}
                       fontSize={12}
                       fontWeight={700}
-                      className="font-mono-tabular"
+                      className="font-mono-tabular pointer-events-none"
                     >
                       {ref.label}
                     </text>
@@ -422,7 +425,7 @@ export function MiniDagSvg({
                     fill={ref.text}
                     fontSize={12}
                     fontWeight={700}
-                    className="font-mono-tabular"
+                    className="font-mono-tabular pointer-events-none"
                   >
                     {ref.label}
                   </text>
@@ -465,7 +468,7 @@ export function MiniDagSvg({
                       fill="var(--dag-tag-text)"
                       fontSize={12}
                       fontWeight={700}
-                      className="font-mono-tabular"
+                      className="font-mono-tabular pointer-events-none"
                     >
                       #{tag.name}
                     </text>
@@ -503,7 +506,7 @@ export function MiniDagSvg({
                     fill="var(--dag-tag-text)"
                     fontSize={12}
                     fontWeight={700}
-                    className="font-mono-tabular"
+                    className="font-mono-tabular pointer-events-none"
                   >
                     #{tag.name}
                   </text>
@@ -513,6 +516,288 @@ export function MiniDagSvg({
           </g>
         );
       })}
+    </>
+  );
+}
+
+/**
+ * Clean, collision-free Looseleaf ink-style read-only SVG renderer for Goal Trees.
+ */
+export function MiniDagSvg({
+  repo,
+  showHead = true,
+  hideOrphans = true,
+  isOrigin = false,
+  compact = false,
+  className = 'w-full h-full',
+}: MiniDagSvgProps) {
+  const scene = useMemo(
+    () => buildMiniScene(repo, { showHead, hideOrphans, isOrigin, compact }),
+    [repo, showHead, hideOrphans, isOrigin, compact]
+  );
+
+  const viewBox = `${scene.bounds.minX} ${scene.bounds.minY} ${scene.bounds.width} ${scene.bounds.height}`;
+
+  return (
+    <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className={className}>
+      <MiniDagSceneLayers
+        scene={scene}
+        showHead={showHead}
+        isOrigin={isOrigin}
+        compact={compact}
+      />
     </svg>
+  );
+}
+
+interface InteractiveMiniDagProps {
+  repo: RepoState;
+  showHead?: boolean;
+  hideOrphans?: boolean;
+  isOrigin?: boolean;
+  /** Extra top clearance (px) when a top-left label badge is overlaid */
+  topInset?: number;
+  className?: string;
+}
+
+/**
+ * Interactive pan-and-zoom viewport for inspecting complex Goal Trees in the expanded modal.
+ */
+export function InteractiveMiniDag({
+  repo,
+  showHead = true,
+  hideOrphans = true,
+  isOrigin = false,
+  topInset = 12,
+  className = 'w-full h-full',
+}: InteractiveMiniDagProps) {
+  const { t } = useI18n();
+  const scene = useMemo(
+    () => buildMiniScene(repo, { showHead, hideOrphans, isOrigin, compact: false }),
+    [repo, showHead, hideOrphans, isOrigin]
+  );
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [animateCamera, setAnimateCamera] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+
+  const cameraRef = useRef({ x: 0, y: 0, zoom: 1 });
+  const dragOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const fittedRepoRef = useRef<RepoState | null>(null);
+  const fitIcon = useTransientIcon(Focus, Check, 480);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setSize({ width: rect.width, height: rect.height });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const fitToView = useCallback(
+    (smooth = true) => {
+      if (size.width === 0 || size.height === 0) return;
+      const padLeft = 16;
+      const padRight = 16;
+      const padTop = topInset;
+      const padBottom = 52;
+      const availW = Math.max(40, size.width - padLeft - padRight);
+      const availH = Math.max(40, size.height - padTop - padBottom);
+      const scaleX = availW / scene.bounds.width;
+      const scaleY = availH / scene.bounds.height;
+      const nextZoom = Math.min(1.35, Math.max(MIN_ZOOM, Math.min(scaleX, scaleY)));
+      const sceneCenterX = scene.bounds.minX + scene.bounds.width / 2;
+      const sceneCenterY = scene.bounds.minY + scene.bounds.height / 2;
+      const viewCenterX = padLeft + availW / 2;
+      const viewCenterY = padTop + availH / 2;
+      const nextX = viewCenterX - sceneCenterX * nextZoom;
+      const nextY = viewCenterY - sceneCenterY * nextZoom;
+
+      cameraRef.current = { x: nextX, y: nextY, zoom: nextZoom };
+      setAnimateCamera(smooth);
+      setZoom(nextZoom);
+      setPan({ x: nextX, y: nextY });
+    },
+    [scene.bounds, size.width, size.height, topInset]
+  );
+
+  // Auto-fit once per repo when the container becomes measured
+  useEffect(() => {
+    if (size.width === 0 || size.height === 0) return;
+    if (fittedRepoRef.current !== repo) {
+      fittedRepoRef.current = repo;
+      fitToView(false);
+    }
+  }, [repo, size.width, size.height, fitToView]);
+
+  const zoomAroundCenter = useCallback(
+    (factor: number) => {
+      if (size.width === 0 || size.height === 0) return;
+      const { x: currX, y: currY, zoom: currZoom } = cameraRef.current;
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currZoom * factor));
+      const ratio = nextZoom / currZoom;
+      const cx = size.width / 2;
+      const cy = size.height / 2;
+      const nextX = cx - (cx - currX) * ratio;
+      const nextY = cy - (cy - currY) * ratio;
+
+      cameraRef.current = { x: nextX, y: nextY, zoom: nextZoom };
+      setAnimateCamera(true);
+      setZoom(nextZoom);
+      setPan({ x: nextX, y: nextY });
+    },
+    [size.width, size.height]
+  );
+
+  // Use a non-passive native wheel listener so scrolling zooms cleanly without scrolling the dialog
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const deltaY =
+        e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 120 : e.deltaY;
+      const sensitivity = e.ctrlKey ? 0.01 : 0.002;
+      const factor = Math.min(1.25, Math.max(0.8, Math.exp(-deltaY * sensitivity)));
+
+      const { x: currX, y: currY, zoom: currZoom } = cameraRef.current;
+      const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currZoom * factor));
+      const ratio = nextZoom / currZoom;
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+      const nextX = cursorX - (cursorX - currX) * ratio;
+      const nextY = cursorY - (cursorY - currY) * ratio;
+
+      cameraRef.current = { x: nextX, y: nextY, zoom: nextZoom };
+      setAnimateCamera(false);
+      setZoom(nextZoom);
+      setPan({ x: nextX, y: nextY });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+    setAnimateCamera(false);
+    setIsPanning(true);
+    dragOriginRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      panX: cameraRef.current.x,
+      panY: cameraRef.current.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragOriginRef.current) return;
+    const nextX = dragOriginRef.current.panX + (e.clientX - dragOriginRef.current.x);
+    const nextY = dragOriginRef.current.panY + (e.clientY - dragOriginRef.current.y);
+    cameraRef.current = { ...cameraRef.current, x: nextX, y: nextY };
+    setPan({ x: nextX, y: nextY });
+  };
+
+  const handlePointerEnd = () => {
+    setIsPanning(false);
+    dragOriginRef.current = null;
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+    fitToView(true);
+    fitIcon.trigger();
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onDoubleClick={handleDoubleClick}
+      className={`relative overflow-hidden select-none touch-none ${
+        isPanning ? 'cursor-grabbing' : 'cursor-grab'
+      } ${className}`}
+    >
+      <svg className="w-full h-full block">
+        <motion.g
+          initial={false}
+          animate={{ x: pan.x, y: pan.y, scale: zoom }}
+          transition={animateCamera && !isPanning ? CAMERA_SPRING : { duration: 0 }}
+          style={{ originX: 0, originY: 0 }}
+        >
+          <MiniDagSceneLayers
+            scene={scene}
+            showHead={showHead}
+            isOrigin={isOrigin}
+            compact={false}
+          />
+        </motion.g>
+      </svg>
+
+      {/* Floating Viewport Control Dock */}
+      <Paper
+        data-interactive="true"
+        stock="slip"
+        tilt={false}
+        shadow="slip"
+        seed={isOrigin ? 'goal-dock-origin' : 'goal-dock-local'}
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-1 border border-pencil-mark/70 whitespace-nowrap"
+      >
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(0.8)}
+          className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
+          aria-label={t('canvas.zoomOut')}
+          title={t('canvas.zoomOutShort')}
+        >
+          <AppIcon icon={Minus} size={13} className="size-3.5" />
+        </button>
+        <span className="w-10 text-center font-mono-tabular text-[11px] font-semibold text-ink-soft">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={() => zoomAroundCenter(1.25)}
+          className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
+          aria-label={t('canvas.zoomIn')}
+          title={t('canvas.zoomInShort')}
+        >
+          <AppIcon icon={Plus} size={13} className="size-3.5" />
+        </button>
+        <div className="w-px h-3.5 bg-pencil-mark/50 mx-0.5" />
+        <button
+          type="button"
+          onClick={() => {
+            fitToView(true);
+            fitIcon.trigger();
+          }}
+          className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-sans font-semibold text-ink hover:bg-ink/10 active:scale-95 transition-transform cursor-pointer"
+          title={t('canvas.fitTitle')}
+        >
+          <AppIcon
+            icon={fitIcon.icon}
+            spring="bouncy"
+            size={13}
+            className={`size-3.5 ${fitIcon.active ? 'text-green' : ''}`}
+          />
+          <span>{t('canvas.fit')}</span>
+        </button>
+      </Paper>
+    </div>
   );
 }
