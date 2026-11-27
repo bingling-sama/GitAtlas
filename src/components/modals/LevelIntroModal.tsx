@@ -59,11 +59,19 @@ export function LevelIntroModal() {
       } else if (e.key === 'ArrowLeft') {
         setDirection(-1);
         setSlideIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        if (slideIdx >= slides.length - 1) {
+          setIntroModalOpen(false);
+        } else {
+          setDirection(1);
+          setSlideIdx((i) => Math.min(slides.length - 1, i + 1));
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [introModalOpen, slides.length]);
+  }, [introModalOpen, slides.length, slideIdx, setIntroModalOpen]);
 
   const isOpen = mode === 'level' && introModalOpen && Boolean(level) && slides.length > 0;
   const slide = slides[Math.min(slideIdx, Math.max(0, slides.length - 1))];
@@ -93,11 +101,16 @@ export function LevelIntroModal() {
         stock="paper"
         tape="both"
         seed={`intro-${level.id}`}
+        tabIndex={-1}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           document.querySelector<HTMLInputElement>('[data-terminal-input="true"]')?.focus();
         }}
-        className="sm:max-w-lg font-sans"
+        className="sm:max-w-lg font-sans focus:outline-none"
       >
         <DialogHeader>
           <div className="flex items-center gap-2.5">

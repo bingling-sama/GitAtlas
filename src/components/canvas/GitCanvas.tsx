@@ -198,17 +198,17 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
       )}
 
       {/* Top-Left Notebook Sheet Label */}
-      <div className="absolute top-3.5 left-12 z-10 pointer-events-none flex items-center gap-2.5">
+      <div className="absolute top-3.5 left-12 right-4 z-10 pointer-events-none flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <Badge
           variant={isOrigin ? 'secondary' : 'outline'}
           size="default"
           seed={isOrigin ? 'sheet-origin' : 'sheet-local'}
-          className={isOrigin ? 'text-ink-you' : 'text-ink'}
+          className={`whitespace-nowrap shrink-0 ${isOrigin ? 'text-ink-you' : 'text-ink'}`}
         >
           {isOrigin && <AppIcon icon={Cloud} size={14} className="size-3.5" />}
           <span>{isOrigin ? t('canvas.originSheet') : t('canvas.localSheet')}</span>
         </Badge>
-        <span className="font-mono-tabular text-xs text-pencil-text">
+        <span className="font-mono-tabular text-xs text-pencil-text whitespace-nowrap">
           {t('canvas.stats', {
             commits: layout.nodes.length,
             branches: Object.keys(repo.branches).length,
@@ -843,7 +843,7 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
         tilt={false}
         shadow="slip"
         seed={isOrigin ? 'dock-origin' : 'dock-local'}
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1.5 border border-pencil-mark/70"
+        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1.5 border border-pencil-mark/70 whitespace-nowrap"
       >
         <button
           type="button"
@@ -920,6 +920,17 @@ export function GitCanvas() {
     }
   }, [lastEvents]);
 
+  useEffect(() => {
+    if (!selectedCommitId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedCommitId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedCommitId, setSelectedCommitId]);
+
   return (
     <div className="relative w-full h-full flex overflow-hidden">
       {/* Local Graph Paper Sheet */}
@@ -930,7 +941,7 @@ export function GitCanvas() {
         onSelectCommit={setSelectedCommitId}
       />
 
-      {/* Dual-Sheet Notebook Fold Divider & Origin Sheet */}
+      {/* Dual-Sheet Notebook Fold Divider & Origin Sheet (basis-0 ensures true 50/50 split) */}
       <AnimatePresence initial={false}>
         {world.origin && (
           <motion.div
@@ -939,7 +950,7 @@ export function GitCanvas() {
             animate={{ opacity: 1, flexGrow: 1 }}
             exit={{ opacity: 0, flexGrow: 0.0001 }}
             transition={CAMERA_SPRING}
-            className="flex min-w-0 h-full relative overflow-hidden"
+            className="flex basis-0 min-w-0 h-full relative overflow-hidden"
           >
             <div className="relative w-0 z-20 flex items-center justify-center">
               <div className="h-full border-l-2 border-dashed border-ink-you/50" />
@@ -994,7 +1005,7 @@ export function GitCanvas() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.16 }}
-            className="absolute bottom-16 left-4 z-20 w-64 sm:w-72"
+            className="absolute bottom-20 left-4 z-20 w-64 sm:w-72"
           >
             <Paper
               stock="card"

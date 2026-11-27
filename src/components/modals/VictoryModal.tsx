@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, RotateCcw } from 'lucide';
 import { Button } from '@/components/ui/button';
@@ -30,10 +31,28 @@ export function VictoryModal() {
   const setLevelMapOpen = useUIStore((s) => s.setLevelMapOpen);
 
   const rawLevel = activeLevelId ? getLevelById(activeLevelId) : undefined;
+  const rawNext = rawLevel ? getNextLevel(rawLevel.id) : undefined;
+
+  useEffect(() => {
+    if (!victoryModalOpen || !rawLevel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        if (rawNext) {
+          startLevel(rawNext.id, { openIntro: true });
+        } else {
+          setVictoryModalOpen(false);
+          setLevelMapOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [victoryModalOpen, rawLevel, rawNext, startLevel, setVictoryModalOpen, setLevelMapOpen]);
+
   if (!rawLevel) return null;
   const level = getLocalizedLevel(rawLevel, locale);
 
-  const rawNext = getNextLevel(level.id);
   const nextLevel = rawNext ? getLocalizedLevel(rawNext, locale) : undefined;
   const isOptimal = stepCount <= level.optimalSteps;
 
@@ -43,7 +62,12 @@ export function VictoryModal() {
         stock="paper"
         tape="both"
         seed={`victory-${level.id}`}
-        className="sm:max-w-md font-sans"
+        tabIndex={-1}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+        className="sm:max-w-md font-sans focus:outline-none"
       >
         <DialogHeader>
           <DialogTitle className="font-hand text-2xl text-ink">

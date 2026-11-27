@@ -22,17 +22,18 @@ interface EditableItem {
 }
 
 export function InteractiveRebaseModal() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const pendingRebase = useWorkspaceStore((s) => s.pendingRebase);
   const confirmInteractiveRebase = useWorkspaceStore((s) => s.confirmInteractiveRebase);
   const cancelInteractiveRebase = useWorkspaceStore((s) => s.cancelInteractiveRebase);
 
+  // Stored in visual DAG order: index 0 = TOP (newest / HEAD), last index = BOTTOM (oldest / right above `onto` base)
   const [items, setItems] = useState<EditableItem[]>([]);
 
   useEffect(() => {
     if (pendingRebase) {
       setItems(
-        pendingRebase.entries.map((e) => ({
+        [...pendingRebase.entries].reverse().map((e) => ({
           commitId: e.commitId,
           message: e.message,
           picked: true,
@@ -57,9 +58,23 @@ export function InteractiveRebaseModal() {
   };
 
   const handleConfirm = () => {
-    const selected = items.filter((i) => i.picked).map((i) => i.commitId);
+    // Convert visual top-to-bottom order back to chronological bottom-to-top replay order for Git engine
+    const selected = [...items]
+      .reverse()
+      .filter((i) => i.picked)
+      .map((i) => i.commitId);
     confirmInteractiveRebase(selected);
   };
+
+  // Compute 1-based replay step order (bottom-most picked item is #1, top-most is #N)
+  const replayStepMap = new Map<string, number>();
+  let stepNum = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].picked) {
+      stepNum += 1;
+      replayStepMap.set(items[i].commitId, stepNum);
+    }
+  }
 
   return (
     <Dialog
@@ -73,7 +88,18 @@ export function InteractiveRebaseModal() {
         rules="pad"
         tape="top"
         seed="interactive-rebase-pad"
-        className="sm:max-w-md font-sans"
+        tabIndex={-1}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+            e.preventDefault();
+            handleConfirm();
+          }
+        }}
+        className="sm:max-w-md font-sans focus:outline-none"
       >
         <DialogHeader>
           <Badge variant="default" size="sm" seed="rebase-tag" className="font-mono-tabular">
@@ -91,70 +117,103 @@ export function InteractiveRebaseModal() {
         </DialogHeader>
 
         <div className="-mx-1 px-1 space-y-2 max-h-72 overflow-y-auto py-1.5">
-          {items.map((item, idx) => (
-            <motion.div
-              key={item.commitId}
-              layout
-              transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-              className={`flex items-center justify-between gap-3 px-3 py-2 rounded-[3px] border transition-colors ${
-                item.picked
-                  ? 'border-ink/70 bg-slip'
-                  : 'border-dashed border-pencil-mark bg-paper-shade/60 opacity-60 line-through'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`px-1.5 py-0.5 rounded-[3px] font-mono-tabular text-xs font-bold transition-colors ${
-                    item.picked
-                      ? 'bg-green text-[#fffdf6]'
-                      : 'bg-pencil-mark text-[#fffdf6]'
-                  }`}
-                >
-                  {item.picked ? t('rebase.pickTag') : t('rebase.dropTag')}
-                </span>
-                <span className="font-mono-tabular text-xs font-bold text-ink">
-                  {item.commitId}
-                </span>
-                {item.message && (
-                  <span className="text-xs text-ink-soft truncate">{item.message}</span>
-                )}
-              </div>
+          {/* Top HEAD indicator matching the DAG canvas orientation */}
+          <div className="flex items-center justify-between px-1 text-[11px] font-mono-tabular text-pencil-text select-none">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-marker inline-block" />
+              {locale === 'zh' ? '顶部 · 最新提交 (HEAD)' : 'TOP · Newest (HEAD)'}
+            </span>
+            <span>{locale === 'zh' ? '↑ 自下而上依次重放' : '↑ Replayed bottom → top'}</span>
+          </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() => move(idx, -1)}
-                  className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
-                  title={t('rebase.moveUp')}
-                >
-                  <AppIcon icon={ArrowUp} size={14} className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === items.length - 1}
-                  onClick={() => move(idx, 1)}
-                  className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
-                  title={t('rebase.moveDown')}
-                >
-                  <AppIcon icon={ArrowDown} size={14} className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => togglePick(idx)}
-                  className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
-                  title={item.picked ? t('rebase.drop') : t('rebase.pick')}
-                >
-                  <AppIcon
-                    icon={item.picked ? Trash : Check}
-                    spring="bouncy"
-                    size={14}
-                    className={`size-3.5 ${item.picked ? 'text-red' : 'text-green'}`}
-                  />
-                </button>
+          {items.map((item, idx) => {
+            const step = replayStepMap.get(item.commitId);
+            return (
+              <motion.div
+                key={item.commitId}
+                layout
+                transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-[3px] border transition-colors ${
+                  item.picked
+                    ? 'border-ink/70 bg-slip'
+                    : 'border-dashed border-pencil-mark bg-paper-shade/60 opacity-60 line-through'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-5 text-center font-mono-tabular text-[11px] font-semibold text-pencil-text shrink-0">
+                    {step ? `#${step}` : '—'}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-[3px] font-mono-tabular text-xs font-bold transition-colors shrink-0 ${
+                      item.picked
+                        ? 'bg-green text-[#fffdf6]'
+                        : 'bg-pencil-mark text-[#fffdf6]'
+                    }`}
+                  >
+                    {item.picked ? t('rebase.pickTag') : t('rebase.dropTag')}
+                  </span>
+                  <span className="font-mono-tabular text-xs font-bold text-ink shrink-0">
+                    {item.commitId}
+                  </span>
+                  {item.message && (
+                    <span className="text-xs text-ink-soft truncate">{item.message}</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => move(idx, -1)}
+                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                    title={t('rebase.moveUp')}
+                  >
+                    <AppIcon icon={ArrowUp} size={14} className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === items.length - 1}
+                    onClick={() => move(idx, 1)}
+                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                    title={t('rebase.moveDown')}
+                  >
+                    <AppIcon icon={ArrowDown} size={14} className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => togglePick(idx)}
+                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
+                    title={item.picked ? t('rebase.drop') : t('rebase.pick')}
+                  >
+                    <AppIcon
+                      icon={item.picked ? Trash : Check}
+                      spring="bouncy"
+                      size={14}
+                      className={`size-3.5 ${item.picked ? 'text-red' : 'text-green'}`}
+                    />
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
+
+          {/* Fixed Bottom Base (onto) Anchor Card */}
+          {pendingRebase && (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[3px] border border-dashed border-ink-you/55 bg-paper-shade/70 font-mono-tabular text-xs text-ink-soft select-none">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-1.5 py-0.5 rounded-[2px] bg-ink-you/15 text-ink-you text-[10px] font-bold shrink-0">
+                  {locale === 'zh' ? '基点' : 'BASE'}
+                </span>
+                <span className="font-bold text-ink">{pendingRebase.ontoCommitId}</span>
+                <span className="truncate text-[11px] text-pencil-text">
+                  ({pendingRebase.ontoLabel})
+                </span>
               </div>
-            </motion.div>
-          ))}
+              <span className="text-[10px] text-pencil-text shrink-0">
+                {locale === 'zh' ? '底部固定' : 'fixed'}
+              </span>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="pt-2 border-t border-pad-rule">
