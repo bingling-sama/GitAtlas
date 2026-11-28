@@ -11,7 +11,7 @@ interface InlineNanoEditorProps {
 }
 
 export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorProps) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const [content, setContent] = useState(session.initialContent);
   const [savedContent, setSavedContent] = useState(session.initialContent);
   const [savedToast, setSavedToast] = useState(false);
@@ -109,20 +109,20 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
           <span className="truncate font-semibold text-[#f8f5ee]">{session.filePath}</span>
           {session.readOnly ? (
             <span className="text-[11px] text-[#f8dc4c]">
-              {locale === 'zh' ? '[只读]' : '[read-only]'}
+              {t('term.nanoReadOnly')}
             </span>
           ) : dirty ? (
             <span className="text-[11px] text-[#f2885c]">
-              {locale === 'zh' ? '● 未保存' : '● modified'}
+              {t('term.nanoModified')}
             </span>
           ) : (
             <span className="text-[11px] text-[#86c993]/85">
-              {locale === 'zh' ? '✓ 已同步' : '✓ saved'}
+              {t('term.nanoSaved')}
             </span>
           )}
         </div>
         <span className="text-[11px] text-[#a89f92] shrink-0">
-          {lineCount} {locale === 'zh' ? '行' : 'lines'}
+          {t('term.nanoLines', { count: lineCount })}
         </span>
       </div>
 
@@ -132,11 +132,7 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
           style={{ backgroundColor: '#36231c', borderColor: '#663829' }}
         >
           <span>⚠️</span>
-          <span>
-            {locale === 'zh'
-              ? '检测到合并冲突标记：保留需要的代码并删除 <<<<<<< / ======= / >>>>>>>，再按 ^S 保存。'
-              : 'Merge conflict markers detected: keep desired code, remove <<<<<<< / ======= / >>>>>>>, then press ^S.'}
-          </span>
+          <span>{t('term.nanoConflictWarn')}</span>
         </div>
       )}
 
@@ -237,7 +233,7 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
               className="flex items-center gap-1 hover:text-[#86c993] transition cursor-pointer"
             >
               <span className="px-1 rounded bg-[#383029] text-[#f8dc4c] font-bold">^S</span>
-              <span>{locale === 'zh' ? '保存' : 'Save'}</span>
+              <span>{t('term.nanoSave')}</span>
             </button>
           )}
           <button
@@ -246,13 +242,13 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
             className="flex items-center gap-1 hover:text-[#f28b82] transition cursor-pointer"
           >
             <span className="px-1 rounded bg-[#383029] text-[#f8dc4c] font-bold">^X</span>
-            <span>{locale === 'zh' ? '退出 (Esc)' : 'Exit (Esc)'}</span>
+            <span>{t('term.nanoExit')}</span>
           </button>
         </div>
 
         {savedToast && (
           <span className="text-[11px] font-semibold text-[#86c993]">
-            {locale === 'zh' ? '✓ 已保存到虚拟工作区' : '✓ Saved to workspace'}
+            {t('term.nanoSavedToast')}
           </span>
         )}
       </div>
@@ -261,7 +257,7 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
 }
 
 export function MatrixRainOverlay({ onExit }: { onExit: () => void }) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -343,9 +339,7 @@ export function MatrixRainOverlay({ onExit }: { onExit: () => void }) {
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-[3px] border border-[#86c993]/50 bg-[#14120f]/90 font-mono-tabular text-[11px] text-[#86c993] whitespace-nowrap">
-        {locale === 'zh'
-          ? 'MATRIX 模式 · 按 q / Esc / Ctrl+C 或点击退出'
-          : 'MATRIX · press q / Esc / Ctrl+C or click to exit'}
+        {t('term.matrixHint')}
       </div>
     </motion.div>
   );
@@ -365,7 +359,7 @@ const SL_TRAIN_ART = [
 ].join('\n');
 
 export function SteamTrainOverlay({ onDone }: { onDone: () => void }) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
 
   useEffect(() => {
     const timer = window.setTimeout(onDone, 3100);
@@ -401,9 +395,7 @@ export function SteamTrainOverlay({ onDone }: { onDone: () => void }) {
         {SL_TRAIN_ART}
       </motion.pre>
       <div className="mt-4 font-mono-tabular text-[11px] text-[#a89f92]">
-        {locale === 'zh'
-          ? '🚂 sl — 把 ls 打反时的经典彩蛋（点击或按 Esc 跳过）'
-          : '🚂 sl — classic typo easter egg for ls (click or Esc to skip)'}
+        {t('term.slHint')}
       </div>
     </motion.div>
   );

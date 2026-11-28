@@ -9,6 +9,7 @@
 
 ## Capabilities
 
-- Guided progressive Git levels covering local branching, history rewriting, and remote collaboration (`origin`).
-- Interactive rebase editor, commit inspector, target DAG preview, and step-by-step hints.
-- Bilingual UI (Simplified Chinese and English) with light and dark notebook themes.
+- Guided progressive Git levels covering local branching, history rewriting, remote collaboration (`origin`), and virtual working-tree / three-way merge conflict resolution.
+- Simulated Unix shell with virtual filesystem (VFS), LCS line-level diff, interactive `nano` conflict editor, `git stash`, `git reflog`, and `git bisect`.
+- Interactive rebase editor, commit inspector, dockable/zoomable target DAG preview, custom level builder with JSON import/export, and step-by-step hints.
+- Bilingual UI (Simplified Chinese and English) with light and dark notebook themes, plus mobile-friendly layout and keyboard toolbar.

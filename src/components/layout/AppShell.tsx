@@ -408,13 +408,7 @@ export function AppShell() {
                           className={`size-4 ${resolvedTheme === 'dark' ? 'text-hi-deep' : 'text-ink-you'}`}
                         />
                         <span>
-                          {resolvedTheme === 'dark'
-                            ? locale === 'zh'
-                              ? '浅色模式'
-                              : 'Light theme'
-                            : locale === 'zh'
-                              ? '暗色模式'
-                              : 'Dark theme'}
+                          {resolvedTheme === 'dark' ? t('app.lightTheme') : t('app.darkTheme')}
                         </span>
                       </button>
                       <button
@@ -430,7 +424,7 @@ export function AppShell() {
                           size={15}
                           className="size-4 text-ink-you"
                         />
-                        <span>{locale === 'zh' ? 'Switch to English' : '切换为中文'}</span>
+                        <span>{t('app.switchLangMenu')}</span>
                       </button>
                     </Paper>
                   </motion.div>

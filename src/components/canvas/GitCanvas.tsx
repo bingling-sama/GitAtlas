@@ -1294,9 +1294,7 @@ export function GitCanvas({ isMobile = false, isKeyboardOpen = false }: GitCanva
                   return (
                     <div className="pt-2 mt-1.5 border-t border-pencil-mark/40 space-y-1">
                       <div className="text-[11px] font-mono-tabular font-semibold text-pencil-text">
-                        {t('canvas.parents') === 'Parents'
-                          ? `Files changed (${fileChanges.length})`
-                          : `文件改动 (${fileChanges.length})`}
+                        {t('canvas.filesChanged', { count: fileChanges.length })}
                       </div>
                       <div className="max-h-24 overflow-y-auto space-y-0.5 pr-1">
                         {fileChanges.map((fc) => (

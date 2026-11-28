@@ -127,7 +127,7 @@ export function AuthenticTerminal({
   isMobile = false,
   isKeyboardOpen = false,
 }: AuthenticTerminalProps) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const isCoarsePointer = useIsCoarsePointer();
   const suppressAutoFocus = isMobile || isCoarsePointer;
   const world = useWorkspaceStore((s) => s.world);
@@ -636,11 +636,7 @@ export function AuthenticTerminal({
           ) : wtSummary.isDirty ? (
             <span
               className="hidden @[380px]:inline px-1.5 py-0.5 rounded-[2px] bg-[#3a3129] text-[10px] font-mono-tabular text-[#f8dc4c]"
-              title={
-                locale === 'zh'
-                  ? '虚拟工作区有未提交改动（输入 git status 查看）'
-                  : 'Virtual working tree has uncommitted changes (run git status)'
-              }
+              title={t('term.dirtyWorkingTree')}
             >
               {wtSummary.hasStaged ? '+' : ''}
               {wtSummary.hasUnstaged ? '*' : ''}
@@ -678,7 +674,7 @@ export function AuthenticTerminal({
                   ? 'bg-[#463a2f] text-[#f8dc4c]'
                   : 'text-[#a89f92] hover:bg-[#352d26] hover:text-[#f8dc4c]'
               }`}
-              title={locale === 'zh' ? '搜索命令历史 (Ctrl+R)' : 'Reverse search history (Ctrl+R)'}
+              title={t('term.searchHistoryTitle')}
             >
               ^R
             </button>
@@ -691,7 +687,7 @@ export function AuthenticTerminal({
                 inputRef.current?.focus();
               }}
               className="px-1 py-0.5 rounded-[2px] text-[11px] text-[#a89f92] hover:bg-[#352d26] hover:text-[#f8dc4c] transition cursor-pointer"
-              title={locale === 'zh' ? '清空终端屏幕 (Ctrl+L)' : 'Clear terminal (Ctrl+L)'}
+              title={t('term.clearScreenTitle')}
             >
               ^L
             </button>
@@ -752,7 +748,7 @@ export function AuthenticTerminal({
                           acceptAutocomplete(entry.command);
                         }}
                         className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute right-0 top-0.5 px-1 py-0 rounded-[2px] text-[11px] leading-[1.4] bg-[#2c251f] border border-[#433930] text-[#a89f92] hover:text-[#f8dc4c] hover:border-[#df6b3c] transition-opacity cursor-pointer select-none"
-                        title={locale === 'zh' ? '填入命令行' : 'Fill into prompt'}
+                        title={t('term.fillPromptTitle')}
                       >
                         ↻
                       </button>
@@ -781,7 +777,7 @@ export function AuthenticTerminal({
               <span className="text-[#f8f5ee]">
                 {currentSearchMatch || (
                   <span className="text-[#8e8579] italic">
-                    {locale === 'zh' ? '无匹配历史' : 'no match'}
+                    {t('term.noMatchHistory')}
                   </span>
                 )}
               </span>
@@ -937,7 +933,7 @@ export function AuthenticTerminal({
             }}
             className="absolute right-3.5 bottom-12 z-10 px-2.5 py-1 rounded-full border border-[#52463c] bg-[#26201c]/95 text-[11px] font-mono-tabular text-[#f8dc4c] shadow-md hover:border-[#df6b3c] hover:text-[#fff3a1] transition cursor-pointer select-none"
           >
-            {locale === 'zh' ? '↓ 回到底部' : '↓ Bottom'}
+            {t('term.scrollBottom')}
           </motion.button>
         )}
       </AnimatePresence>
@@ -973,7 +969,7 @@ export function AuthenticTerminal({
                 triggerHistoryPrev();
               }}
               className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2a241f] text-[#e6dfd1] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
-              aria-label={locale === 'zh' ? '上一条命令' : 'Previous command'}
+              aria-label={t('term.prevCmdAria')}
             >
               <AppIcon icon={ArrowUp} size={13} className="size-3.5" />
             </button>
@@ -985,7 +981,7 @@ export function AuthenticTerminal({
                 triggerHistoryNext();
               }}
               className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2a241f] text-[#e6dfd1] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
-              aria-label={locale === 'zh' ? '下一条命令' : 'Next command'}
+              aria-label={t('term.nextCmdAria')}
             >
               <AppIcon icon={ArrowDown} size={13} className="size-3.5" />
             </button>
@@ -1064,8 +1060,8 @@ export function AuthenticTerminal({
                 inputRef.current?.blur();
               }}
               className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2e2722] text-[#d5cdc0] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
-              title={locale === 'zh' ? '收起键盘' : 'Hide keyboard'}
-              aria-label={locale === 'zh' ? '收起键盘' : 'Hide keyboard'}
+              title={t('term.hideKeyboard')}
+              aria-label={t('term.hideKeyboard')}
             >
               <AppIcon icon={KeyboardOff} size={14} className="size-3.5" />
             </button>

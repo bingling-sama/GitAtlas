@@ -109,6 +109,9 @@ export function LevelIntroModal() {
         }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
+          if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+            return;
+          }
           document.querySelector<HTMLInputElement>('[data-terminal-input="true"]')?.focus();
         }}
         className="sm:max-w-lg font-sans focus:outline-none"
@@ -161,7 +164,7 @@ export function LevelIntroModal() {
                 </p>
 
                 {slide.commandExample && (
-                  <div className="rounded-[4px] border-2 border-ink bg-[#1e1a17] px-3.5 py-2.5 font-mono-tabular text-xs text-[#f8f5ee] flex items-center gap-2 shadow-xs">
+                  <div className="rounded-[4px] border-2 border-ink bg-[var(--term-bg)] px-3.5 py-2.5 font-mono-tabular text-xs text-[var(--term-fg)] flex items-center gap-2 shadow-xs">
                     <span className="text-marker font-bold">$</span>
                     <code>{slide.commandExample}</code>
                   </div>

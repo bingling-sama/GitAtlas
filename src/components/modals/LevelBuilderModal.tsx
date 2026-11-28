@@ -286,7 +286,7 @@ export function LevelBuilderModal() {
                       rows={4}
                       value={setupText}
                       onChange={(e) => setSetupText(e.target.value)}
-                      className="w-full px-3 py-2 rounded-[4px] border-2 border-ink bg-[#1e1a17] text-[#f8f5ee] font-mono-tabular text-xs leading-relaxed focus:outline-none"
+                      className="w-full px-3 py-2 rounded-[4px] border-2 border-ink bg-[var(--term-bg)] text-[var(--term-fg)] font-mono-tabular text-xs leading-relaxed focus:outline-none"
                     />
                   </label>
 
@@ -298,7 +298,7 @@ export function LevelBuilderModal() {
                       rows={4}
                       value={goalText}
                       onChange={(e) => setGoalText(e.target.value)}
-                      className="w-full px-3 py-2 rounded-[4px] border-2 border-ink bg-[#1e1a17] text-[#f8f5ee] font-mono-tabular text-xs leading-relaxed focus:outline-none"
+                      className="w-full px-3 py-2 rounded-[4px] border-2 border-ink bg-[var(--term-bg)] text-[var(--term-fg)] font-mono-tabular text-xs leading-relaxed focus:outline-none"
                     />
                   </label>
 
@@ -373,7 +373,7 @@ export function LevelBuilderModal() {
                   setJsonInput(e.target.value);
                   setJsonError(null);
                 }}
-                className="w-full flex-1 min-h-[220px] resize-none px-3.5 py-2.5 rounded-[4px] border-2 border-ink bg-[#1e1a17] text-[#f8f5ee] font-mono-tabular text-xs leading-relaxed focus:outline-none"
+                className="w-full flex-1 min-h-[220px] resize-none px-3.5 py-2.5 rounded-[4px] border-2 border-ink bg-[var(--term-bg)] text-[var(--term-fg)] font-mono-tabular text-xs leading-relaxed focus:outline-none"
               />
               {jsonError && (
                 <div className="shrink-0 px-3 py-2 rounded-[3px] border border-red bg-sticky-pink/40 text-xs text-red">

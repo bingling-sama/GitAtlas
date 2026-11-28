@@ -536,7 +536,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
               <button
                 type="button"
                 onClick={() => popOutToFloat()}
-                className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                 title={t('goal.popOutTitle')}
                 aria-label={t('goal.popOutTitle')}
               >
@@ -545,7 +545,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
               <button
                 type="button"
                 onClick={() => setGoalModalOpen(true)}
-                className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                 title={t('goal.maximizeTitle')}
                 aria-label={t('goal.maximizeTitle')}
               >
@@ -558,7 +558,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
               <button
                 type="button"
                 onClick={toggleGoalPiP}
-                className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                 title={showGoalPiP ? t('goal.collapseTitle') : t('goal.expandTitle')}
                 aria-label={showGoalPiP ? t('goal.collapseTitle') : t('goal.expandTitle')}
               >
@@ -596,7 +596,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                     style={{
                       height: goalDockHeight,
                       backgroundImage:
-                        'radial-gradient(circle, rgba(42, 36, 32, 0.13) 1px, transparent 1px)',
+                        'radial-gradient(circle, color-mix(in srgb, var(--ll-ink) 14%, transparent) 1px, transparent 1px)',
                       backgroundSize: '14px 14px',
                     }}
                     className="rounded-[4px] border border-dashed border-ink/25 bg-paper/72 hover:bg-paper/88 hover:border-ink/45 transition-colors cursor-pointer relative group flex overflow-hidden"
@@ -805,8 +805,9 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                       <button
                         type="button"
                         onClick={resetPlacement}
-                        className="p-1 rounded hover:bg-ink/10 text-ink-soft hover:text-ink cursor-pointer"
+                        className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink-soft hover:text-ink cursor-pointer"
                         title={t('goal.resetPosTitle')}
+                        aria-label={t('goal.resetPosTitle')}
                       >
                         <AppIcon icon={RotateCcw} size={13} className="size-3" />
                       </button>
@@ -814,7 +815,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                     <button
                       type="button"
                       onClick={() => dockToEdge('bottom')}
-                      className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                       title={t('goal.dockBottomTitle')}
                       aria-label={t('goal.dockBottomTitle')}
                     >
@@ -823,8 +824,9 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                     <button
                       type="button"
                       onClick={() => setGoalModalOpen(true)}
-                      className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                       title={t('goal.maximizeTitle')}
+                      aria-label={t('goal.maximizeTitle')}
                     >
                       <AppIcon
                         icon={goalModalOpen ? Minimize2 : Maximize2}
@@ -835,8 +837,9 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                     <button
                       type="button"
                       onClick={toggleGoalPiP}
-                      className="p-1 rounded hover:bg-ink/10 text-ink cursor-pointer"
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 text-ink cursor-pointer"
                       title={t('goal.collapseTitle')}
+                      aria-label={t('goal.collapseTitle')}
                     >
                       <AppIcon icon={ChevronUp} size={14} className="size-3.5" />
                     </button>
@@ -849,7 +852,7 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                   style={{
                     height: smoothPreviewH,
                     backgroundImage:
-                      'radial-gradient(circle, rgba(42, 36, 32, 0.13) 1px, transparent 1px)',
+                      'radial-gradient(circle, color-mix(in srgb, var(--ll-ink) 14%, transparent) 1px, transparent 1px)',
                     backgroundSize: '14px 14px',
                   }}
                   className="mx-2.5 my-2 rounded-[4px] border border-dashed border-ink/25 bg-paper/72 hover:bg-paper/88 hover:border-ink/45 transition-colors cursor-pointer relative group flex overflow-hidden"

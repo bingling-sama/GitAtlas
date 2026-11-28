@@ -22,7 +22,7 @@ interface EditableItem {
 }
 
 export function InteractiveRebaseModal() {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const pendingRebase = useWorkspaceStore((s) => s.pendingRebase);
   const confirmInteractiveRebase = useWorkspaceStore((s) => s.confirmInteractiveRebase);
   const cancelInteractiveRebase = useWorkspaceStore((s) => s.cancelInteractiveRebase);
@@ -121,9 +121,9 @@ export function InteractiveRebaseModal() {
           <div className="flex items-center justify-between px-1 text-[11px] font-mono-tabular text-pencil-text select-none">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-marker inline-block" />
-              {locale === 'zh' ? '顶部 · 最新提交 (HEAD)' : 'TOP · Newest (HEAD)'}
+              {t('rebase.topNewest')}
             </span>
-            <span>{locale === 'zh' ? '↑ 自下而上依次重放' : '↑ Replayed bottom → top'}</span>
+            <span>{t('rebase.replayDirection')}</span>
           </div>
 
           {items.map((item, idx) => {
@@ -165,8 +165,9 @@ export function InteractiveRebaseModal() {
                     type="button"
                     disabled={idx === 0}
                     onClick={() => move(idx, -1)}
-                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
                     title={t('rebase.moveUp')}
+                    aria-label={t('rebase.moveUp')}
                   >
                     <AppIcon icon={ArrowUp} size={14} className="size-3.5" />
                   </button>
@@ -174,16 +175,18 @@ export function InteractiveRebaseModal() {
                     type="button"
                     disabled={idx === items.length - 1}
                     onClick={() => move(idx, 1)}
-                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
                     title={t('rebase.moveDown')}
+                    aria-label={t('rebase.moveDown')}
                   >
                     <AppIcon icon={ArrowDown} size={14} className="size-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => togglePick(idx)}
-                    className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
+                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
                     title={item.picked ? t('rebase.drop') : t('rebase.pick')}
+                    aria-label={item.picked ? t('rebase.drop') : t('rebase.pick')}
                   >
                     <AppIcon
                       icon={item.picked ? Trash : Check}
@@ -202,7 +205,7 @@ export function InteractiveRebaseModal() {
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-[3px] border border-dashed border-ink-you/55 bg-paper-shade/70 font-mono-tabular text-xs text-ink-soft select-none">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="px-1.5 py-0.5 rounded-[2px] bg-ink-you/15 text-ink-you text-[10px] font-bold shrink-0">
-                  {locale === 'zh' ? '基点' : 'BASE'}
+                  {t('rebase.baseBadge')}
                 </span>
                 <span className="font-bold text-ink">{pendingRebase.ontoCommitId}</span>
                 <span className="truncate text-[11px] text-pencil-text">
@@ -210,7 +213,7 @@ export function InteractiveRebaseModal() {
                 </span>
               </div>
               <span className="text-[10px] text-pencil-text shrink-0">
-                {locale === 'zh' ? '底部固定' : 'fixed'}
+                {t('rebase.baseFixed')}
               </span>
             </div>
           )}
