@@ -47,10 +47,11 @@ describe('Shell Engine & Virtual Filesystem', () => {
     expect(res.shell.files['notes/todo.txt']).toBe('hello git\nline 2');
     expect(res.output.map((l) => l.text)).toContain('line 2');
 
-    // rm -rf / safety easter egg
+    // rm -rf / safety easter egg: authentic stderr + distinct GitAtlas note
     const safeRes = executeShellLine(res.world, res.shell, 'rm -rf /', BASE_CTX);
     expect(safeRes.ok).toBe(false);
-    expect(safeRes.output[0].text).toContain('rm -rf /');
+    expect(safeRes.output[0].text).toContain("dangerous to operate recursively on '/'");
+    expect(safeRes.output.some((l) => l.kind === 'note' && l.text.includes('rm -rf /'))).toBe(true);
   });
 
   it('supports full working-tree Git workflow (status, diff, add, stash, commit, reflog)', () => {
@@ -167,5 +168,48 @@ describe('Shell Engine & Virtual Filesystem', () => {
 
     expect(getAutocomplete('nex', world, shell).ghostSuffix).toBe('t');
     expect(getAutocomplete('pre', world, shell).ghostSuffix).toBe('v');
+  });
+
+  it('aligns CLI outputs with real git/unix formats and isolates GitAtlas notes from pipes', () => {
+    const world = createInitialWorld();
+    const shell = createInitialShellState('C1');
+
+    // git log default multi-line format
+    const logRes = executeShellLine(world, shell, 'git log -n 1', BASE_CTX);
+    expect(logRes.ok).toBe(true);
+    expect(logRes.output[0].text).toBe('commit C1 (HEAD -> main)');
+    expect(logRes.output[1].text).toMatch(/^Author: /);
+    expect(logRes.output[2].text).toMatch(/^Date:\s+/);
+
+    // git branch bare listing vs -v
+    const brBare = executeShellLine(world, shell, 'git branch', BASE_CTX);
+    expect(brBare.output.map((l) => l.text)).toEqual(['* main']);
+    const brVerbose = executeShellLine(world, shell, 'git branch -v', BASE_CTX);
+    expect(brVerbose.output[0].text).toContain('C1');
+
+    // Silent commands emit note kind and never leak into pipes or redirection
+    const createBr = executeShellLine(world, shell, 'git branch feat', BASE_CTX);
+    expect(createBr.ok).toBe(true);
+    expect(createBr.output.every((l) => l.kind === 'note')).toBe(true);
+
+    const diffPipe = executeShellLine(world, shell, 'git diff | wc -l', BASE_CTX);
+    expect(diffPipe.ok).toBe(true);
+    expect(diffPipe.output[0].text.trim()).toBe('0');
+
+    // ls -l includes total header and timestamp
+    const lsLong = executeShellLine(world, shell, 'ls -l', BASE_CTX);
+    expect(lsLong.ok).toBe(true);
+    expect(lsLong.output[0].text).toMatch(/^total \d+$/);
+
+    // grep returns exit failure (ok=false) when nothing matches
+    const grepMiss = executeShellLine(world, shell, 'echo "hello" | grep notfound', BASE_CTX);
+    expect(grepMiss.ok).toBe(false);
+    expect(grepMiss.output).toHaveLength(0);
+
+    // curl returns pure JSON by default and headers with -i
+    const curlBody = executeShellLine(world, shell, 'curl https://gitatlas.dev/api/status', BASE_CTX);
+    expect(curlBody.output[0].text).toBe('{');
+    const curlWithHeaders = executeShellLine(world, shell, 'curl -i https://gitatlas.dev/api/status', BASE_CTX);
+    expect(curlWithHeaders.output[0].text).toBe('HTTP/2 200');
   });
 });

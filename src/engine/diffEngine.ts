@@ -92,6 +92,16 @@ function splitContentLines(text: string): string[] {
   return text.replace(/\n$/, '').split('\n');
 }
 
+function shortBlobHash(content: string | undefined): string {
+  if (content === undefined) return '0000000';
+  let h = 2166136261;
+  for (let i = 0; i < content.length; i++) {
+    h ^= content.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(7, '0').slice(0, 7);
+}
+
 /** Formats a real unified diff with context hunks (@@ -a,b +c,d @@) */
 export function formatUnifiedDiff(
   filePath: string,
@@ -101,25 +111,36 @@ export function formatUnifiedDiff(
 ): CommandOutputLine[] {
   if (oldText === newText) return [];
 
+  const oldHash = shortBlobHash(oldText);
+  const newHash = shortBlobHash(newText);
+
   const out: CommandOutputLine[] = [
     { kind: 'info', text: `diff --git a/${filePath} b/${filePath}` },
   ];
 
   if (oldText === undefined) {
     const newLines = splitContentLines(newText ?? '');
+    out.push({ kind: 'info', text: 'new file mode 100644' });
+    out.push({ kind: 'info', text: `index 0000000..${newHash}` });
     out.push({ kind: 'info', text: '--- /dev/null' });
     out.push({ kind: 'info', text: `+++ b/${filePath}` });
-    out.push({ kind: 'info', text: `@@ -0,0 +1,${newLines.length} @@` });
-    for (const line of newLines) out.push({ kind: 'success', text: `+${line}` });
+    if (newLines.length > 0) {
+      out.push({ kind: 'info', text: `@@ -0,0 +1,${newLines.length} @@` });
+      for (const line of newLines) out.push({ kind: 'success', text: `+${line}` });
+    }
     return out;
   }
 
   if (newText === undefined) {
     const oldLines = splitContentLines(oldText);
+    out.push({ kind: 'info', text: 'deleted file mode 100644' });
+    out.push({ kind: 'info', text: `index ${oldHash}..0000000` });
     out.push({ kind: 'info', text: `--- a/${filePath}` });
     out.push({ kind: 'info', text: '+++ /dev/null' });
-    out.push({ kind: 'info', text: `@@ -1,${oldLines.length} +0,0 @@` });
-    for (const line of oldLines) out.push({ kind: 'error', text: `-${line}` });
+    if (oldLines.length > 0) {
+      out.push({ kind: 'info', text: `@@ -1,${oldLines.length} +0,0 @@` });
+      for (const line of oldLines) out.push({ kind: 'error', text: `-${line}` });
+    }
     return out;
   }
 
@@ -129,6 +150,7 @@ export function formatUnifiedDiff(
 
   if (!ops.some((op) => op.type !== 'equal')) return [];
 
+  out.push({ kind: 'info', text: `index ${oldHash}..${newHash} 100644` });
   out.push({ kind: 'info', text: `--- a/${filePath}` });
   out.push({ kind: 'info', text: `+++ b/${filePath}` });
 

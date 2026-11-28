@@ -52,13 +52,13 @@ describe('i18n Completeness & Bilingual Audit', () => {
 
     const zhCommit = executeCommand(w0, 'git commit', 'zh');
     const enCommit = executeCommand(w0, 'git commit', 'en');
-    expect(zhCommit.output[0].text).toContain('已创建新提交');
-    expect(enCommit.output[0].text).toContain('Created commit');
+    expect(zhCommit.output[0].text).toBe('[main C2] 提交 C2');
+    expect(enCommit.output[0].text).toBe('[main C2] commit C2');
 
     const zhErr = executeCommand(w0, 'git unknowncmd', 'zh');
     const enErr = executeCommand(w0, 'git unknowncmd', 'en');
-    expect(zhErr.output[0].text).toContain('不是受支持的 git 命令');
-    expect(enErr.output[0].text).toContain('is not a supported git command');
+    expect(zhErr.output[0].text).toContain('不是一个 git 命令');
+    expect(enErr.output[0].text).toContain('is not a git command');
 
     const zhHelp = executeCommand(w0, 'help', 'zh');
     const enHelp = executeCommand(w0, 'help', 'en');

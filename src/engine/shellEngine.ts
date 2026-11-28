@@ -623,7 +623,7 @@ function handleWorkingTreeGit(
   }
 
   if (sub === "shortlog") {
-    return handleGitShortlog(world, shell);
+    return handleGitShortlog(world, shell, parsed);
   }
 
   if (sub === "bisect") {
@@ -646,8 +646,15 @@ function handleWorkingTreeGit(
             kind: "error",
             text:
               locale === "zh"
-                ? "fatal: 请指定要暂存的文件，例如 git add . 或 git add README.md"
-                : "fatal: Nothing specified, try `git add .`",
+                ? "没有指定文件，也没有文件被添加。"
+                : "Nothing specified, nothing added.",
+          },
+          {
+            kind: "hint",
+            text:
+              locale === "zh"
+                ? "提示：也许您想要执行 'git add .'？"
+                : "hint: Maybe you wanted to say 'git add .'?",
           },
         ],
         gitMutation: false,
@@ -750,15 +757,15 @@ function handleWorkingTreeGit(
       events: [],
       output: [
         {
-          kind: "success",
+          kind: "note",
           text:
             stagedList.length > 0
               ? locale === "zh"
-                ? `已暂存 ${stagedList.length} 个文件: ${stagedList.join(", ")}`
-                : `Staged ${stagedList.length} file(s): ${stagedList.join(", ")}`
+                ? `已暂存 ${stagedList.length} 个文件: ${stagedList.join(", ")}（真实 git add 无输出）`
+                : `Staged ${stagedList.length} file(s): ${stagedList.join(", ")} (real git add produces no output)`
               : locale === "zh"
-                ? "没有需要暂存的新变更。"
-                : "No new changes to stage.",
+                ? "没有需要暂存的新变更（真实 git add 无输出）"
+                : "No new changes to stage (real git add produces no output)",
         },
       ],
       gitMutation: false,
@@ -814,8 +821,11 @@ function handleWorkingTreeGit(
 
     if (lines.length === 0) {
       lines.push({
-        kind: "hint",
-        text: locale === "zh" ? "（没有差异）" : "(no diff)",
+        kind: "note",
+        text:
+          locale === "zh"
+            ? "没有差异（真实 git diff 无差异时无输出）"
+            : "No differences (real git diff produces no output when clean)",
       });
     }
 
@@ -838,7 +848,13 @@ function handleWorkingTreeGit(
         shell,
         events: [],
         output: [
-          { kind: "error", text: "fatal: you must specify path(s) to restore" },
+          {
+            kind: "error",
+            text:
+              locale === "zh"
+                ? "fatal: 您必须指定要恢复的路径"
+                : "fatal: you must specify path(s) to restore",
+          },
         ],
         gitMutation: false,
       };
@@ -878,14 +894,14 @@ function handleWorkingTreeGit(
       events: [],
       output: [
         {
-          kind: "success",
+          kind: "note",
           text: unstage
             ? locale === "zh"
-              ? `已将 ${target} 从暂存区撤出`
-              : `Unstaged ${target}`
+              ? `已将 ${target} 从暂存区撤出（真实 git restore 无输出）`
+              : `Unstaged ${target} (real git restore produces no output)`
             : locale === "zh"
-              ? `已恢复工作区文件 ${target}`
-              : `Restored ${target}`,
+              ? `已恢复工作区文件 ${target}（真实 git restore 无输出）`
+              : `Restored ${target} (real git restore produces no output)`,
         },
       ],
       gitMutation: false,
@@ -954,8 +970,11 @@ function handleWorkingTreeGit(
           events: [],
           output: [
             {
-              kind: "hint",
-              text: locale === "zh" ? "（stash 栈为空）" : "(no stashes)",
+              kind: "note",
+              text:
+                locale === "zh"
+                  ? "stash 栈为空（真实 git stash list 无输出）"
+                  : "No stashes (real git stash list produces no output)",
             },
           ],
           gitMutation: false,
@@ -982,27 +1001,39 @@ function handleWorkingTreeGit(
           world,
           shell,
           events: [],
-          output: [{ kind: "error", text: "error: No stash entries found." }],
+          output: [
+            {
+              kind: "error",
+              text:
+                locale === "zh"
+                  ? "error: 未发现贮藏条目。"
+                  : "error: No stash entries found.",
+            },
+          ],
           gitMutation: false,
         };
       }
       nextShell.files = { ...top.files };
       nextShell.stagedFiles = { ...top.stagedFiles };
       if (action === "pop") nextShell.stashes.shift();
+      const statusHeader = executeCommand(world, "git status", locale).output;
+      const statusBody = getConflictAwareStatusLines(world, nextShell, locale);
+      const out: CommandOutputLine[] = [...statusHeader, ...statusBody];
+      if (action === "pop") {
+        out.push({
+          kind: "git",
+          text:
+            locale === "zh"
+              ? `丢弃了 refs/stash@{0} (${top.message})`
+              : `Dropped refs/stash@{0} (${top.message})`,
+        });
+      }
       return {
         ok: true,
         world,
         shell: nextShell,
         events: [],
-        output: [
-          {
-            kind: "success",
-            text:
-              action === "pop"
-                ? `Dropped refs/stash@{0} (${top.message})`
-                : `Applied stash@{0} (${top.message})`,
-          },
-        ],
+        output: out,
         gitMutation: false,
       };
     }
@@ -1014,7 +1045,15 @@ function handleWorkingTreeGit(
           world,
           shell,
           events: [],
-          output: [{ kind: "error", text: "error: No stash entries found." }],
+          output: [
+            {
+              kind: "error",
+              text:
+                locale === "zh"
+                  ? "error: 未发现贮藏条目。"
+                  : "error: No stash entries found.",
+            },
+          ],
           gitMutation: false,
         };
       }
@@ -1025,7 +1064,13 @@ function handleWorkingTreeGit(
         shell: nextShell,
         events: [],
         output: [
-          { kind: "info", text: `Dropped stash@{0} (${dropped.message})` },
+          {
+            kind: "git",
+            text:
+              locale === "zh"
+                ? `丢弃了 refs/stash@{0} (${dropped.message})`
+                : `Dropped refs/stash@{0} (${dropped.message})`,
+          },
         ],
         gitMutation: false,
       };
@@ -1041,10 +1086,10 @@ function handleWorkingTreeGit(
         events: [],
         output: [
           {
-            kind: "info",
+            kind: "git",
             text:
               locale === "zh"
-                ? "工作区没有本地修改需要暂存。"
+                ? "没有要保存的本地修改"
                 : "No local changes to save",
           },
         ],
@@ -1054,7 +1099,7 @@ function handleWorkingTreeGit(
     const msg =
       typeof parsed.flags["-m"] === "string"
         ? parsed.flags["-m"]
-        : `${getHeadCommitId(world.local)} saved changes`;
+        : `${getHeadCommitId(world.local)} ${world.local.commits[getHeadCommitId(world.local)]?.message ?? "saved changes"}`;
     nextShell.stashes.unshift({
       id: Date.now(),
       message: msg,
@@ -1071,8 +1116,11 @@ function handleWorkingTreeGit(
       events: [],
       output: [
         {
-          kind: "success",
-          text: `Saved working directory and index state WIP on ${branch}: ${msg}`,
+          kind: "git",
+          text:
+            locale === "zh"
+              ? `保存工作目录和索引状态 WIP on ${branch}: ${msg}`
+              : `Saved working directory and index state WIP on ${branch}: ${msg}`,
         },
       ],
       gitMutation: false,
@@ -1081,7 +1129,7 @@ function handleWorkingTreeGit(
 
   if (sub === "reflog") {
     const out: CommandOutputLine[] = shell.reflog.slice(0, 18).map((r, i) => ({
-      kind: i === 0 ? "success" : "git",
+      kind: "git",
       text: `${r.commitId.padEnd(5)} HEAD@{${i}}: ${r.action}: ${r.detail}`,
     }));
     return {
@@ -1132,7 +1180,15 @@ function handleWorkingTreeGit(
       world,
       shell: nextShell,
       events: [],
-      output: [{ kind: "success", text: `${key} = ${val}` }],
+      output: [
+        {
+          kind: "note",
+          text:
+            locale === "zh"
+              ? `已设置 ${key} = ${val}（真实 git config 写入时无输出）`
+              : `Set ${key} = ${val} (real git config produces no output)`,
+        },
+      ],
       gitMutation: false,
     };
   }
@@ -1207,6 +1263,25 @@ function executeSingleStage(
         nextShell = transitioned.shell;
       } else if (sub === "reset") {
         nextShell = applyResetModeToShell(gitRes.world, nextShell, parsed);
+        if (!parsed.flags["--hard"] && !parsed.flags["--soft"]) {
+          const summary = getWorkingTreeSummary(nextShell);
+          const changed = [
+            ...summary.unstagedModified.map((f) => `M\t${f}`),
+            ...summary.unstagedDeleted.map((f) => `D\t${f}`),
+          ];
+          if (changed.length > 0) {
+            gitRes.output = [
+              {
+                kind: "git",
+                text:
+                  locale === "zh"
+                    ? "重置后取消暂存的变更："
+                    : "Unstaged changes after reset:",
+              },
+              ...changed.map((c) => ({ kind: "git" as const, text: c })),
+            ];
+          }
+        }
       } else if (
         sub === "rebase" ||
         sub === "cherry-pick" ||
@@ -1397,7 +1472,7 @@ function executeSingleStage(
               {
                 kind: "git",
                 text: longFmt
-                  ? `-rw-r--r--  1 explorer staff ${String(content.length).padStart(5)} ${name}`
+                  ? `-rw-r--r--  1 explorer staff ${String(content.length).padStart(5)} Nov 29 09:00 ${name}`
                   : name,
               },
             ],
@@ -1426,16 +1501,23 @@ function executeSingleStage(
           world,
           shell,
           events: [],
-          output: [],
+          output: longFmt ? [{ kind: "git", text: "total 0" }] : [],
           gitMutation: false,
         };
       }
 
       if (longFmt) {
-        const lines: CommandOutputLine[] = entries.map((e) => ({
-          kind: e.isDir ? "info" : "git",
-          text: `${e.isDir ? "drwxr-xr-x" : "-rw-r--r--"}  1 explorer staff ${String(e.size).padStart(5)}  ${e.name}${e.isDir ? "/" : ""}`,
-        }));
+        const totalBlocks = entries.reduce(
+          (acc, e) => acc + Math.max(1, Math.ceil(e.size / 512)) * 8,
+          0,
+        );
+        const lines: CommandOutputLine[] = [
+          { kind: "git", text: `total ${totalBlocks}` },
+          ...entries.map((e) => ({
+            kind: (e.isDir ? "info" : "git") as "info" | "git",
+            text: `${e.isDir ? "drwxr-xr-x" : "-rw-r--r--"}  1 explorer staff ${String(e.size).padStart(5)} Nov 29 09:00 ${e.name}${e.isDir ? "/" : ""}`,
+          })),
+        ];
         return {
           ok: true,
           world,
@@ -1697,11 +1779,15 @@ function executeSingleStage(
           events: [],
           output: [
             {
-              kind: "warning",
+              kind: "error",
+              text: "rm: it is dangerous to operate recursively on '/'",
+            },
+            {
+              kind: "note",
               text:
                 locale === "zh"
-                  ? "🛡️  安全气囊弹出！已拦截危险的 `rm -rf /` —— 你的 Git 笔记本和提交历史完好无损。"
-                  : "🛡️  Airbag deployed! Blocked `rm -rf /` — your Git notebook is safe.",
+                  ? "安全气囊已拦截 `rm -rf /` —— 你的 Git 笔记本和提交历史完好无损。"
+                  : "Airbag deployed! Blocked `rm -rf /` — your Git notebook is safe.",
             },
           ],
           gitMutation: false,
@@ -1739,7 +1825,10 @@ function executeSingleStage(
               shell,
               events: [],
               output: [
-                { kind: "error", text: `rm: ${arg}: is a directory (use -r)` },
+                {
+                  kind: "error",
+                  text: `rm: cannot remove '${arg}': Is a directory`,
+                },
               ],
               gitMutation: false,
             };
@@ -1803,7 +1892,7 @@ function executeSingleStage(
           output: [
             {
               kind: "error",
-              text: `${prog}: cannot stat '${parsed.args[0]}': No such file`,
+              text: `${prog}: cannot stat '${parsed.args[0]}': No such file or directory`,
             },
           ],
           gitMutation: false,
@@ -1960,15 +2049,15 @@ function executeSingleStage(
             const hit = re.test(line);
             if (invert ? !hit : hit) {
               matches.push({
-                kind: "success",
-                text: `${fk}:${idx + 1}: ${line}`,
+                kind: "git",
+                text: lineNums ? `${fk}:${idx + 1}:${line}` : `${fk}:${line}`,
               });
             }
           });
         }
       }
       return {
-        ok: true,
+        ok: matches.length > 0,
         world,
         shell,
         events: [],
@@ -2004,13 +2093,14 @@ function executeSingleStage(
       const lines = safe === "" ? 0 : safe.split("\n").length;
       const words = safe.trim() ? safe.trim().split(/\s+/).length : 0;
       const chars = safe.length;
+      const fmtNum = (n: number) => String(n).padStart(8);
       const out = parsed.flags["-l"]
-        ? `${lines}${label}`
+        ? `${fmtNum(lines)}${label}`
         : parsed.flags["-w"]
-          ? `${words}${label}`
+          ? `${fmtNum(words)}${label}`
           : parsed.flags["-c"]
-            ? `${chars}${label}`
-            : `  ${lines}   ${words}   ${chars}${label}`;
+            ? `${fmtNum(chars)}${label}`
+            : `${fmtNum(lines)}${fmtNum(words)}${fmtNum(chars)}${label}`;
       return {
         ok: true,
         world,
@@ -2108,7 +2198,15 @@ function executeSingleStage(
         world,
         shell: nextShell,
         events: [],
-        output: [{ kind: "info", text: `${k}=${v}` }],
+        output: [
+          {
+            kind: "note",
+            text:
+              locale === "zh"
+                ? `已导出环境变量 ${k}=${v}（真实 shell 此操作无输出）`
+                : `Exported ${k}=${v} (real shell produces no output)`,
+          },
+        ],
         gitMutation: false,
       };
     }
@@ -2122,7 +2220,7 @@ function executeSingleStage(
           events: [],
           output: Object.entries(shell.aliases).map(([k, v]) => ({
             kind: "git",
-            text: `alias ${k}='${v}'`,
+            text: `${k}='${v}'`,
           })),
           gitMutation: false,
         };
@@ -2138,7 +2236,7 @@ function executeSingleStage(
           events: [],
           output: [
             found
-              ? { kind: "git", text: `alias ${expr}='${found}'` }
+              ? { kind: "git", text: `${expr}='${found}'` }
               : { kind: "error", text: `alias: ${expr}: not found` },
           ],
           gitMutation: false,
@@ -2153,7 +2251,15 @@ function executeSingleStage(
         world,
         shell: nextShell,
         events: [],
-        output: [{ kind: "success", text: `alias ${k}='${v}'` }],
+        output: [
+          {
+            kind: "note",
+            text:
+              locale === "zh"
+                ? `已定义别名 ${k}='${v}'（真实 shell 此操作无输出）`
+                : `Defined alias ${k}='${v}' (real shell produces no output)`,
+          },
+        ],
         gitMutation: false,
       };
     }
@@ -2322,38 +2428,53 @@ function executeSingleStage(
           {
             kind: "git",
             text: all
-              ? "GitAtlasOS 2.4.0 gitatlas-workbench arm64 Looseleaf/Web-Kernel"
-              : "GitAtlasOS",
+              ? "Linux gitatlas-workbench 6.6.0-gitatlas #1 SMP arm64 GNU/Linux"
+              : "Linux",
           },
         ],
         gitMutation: false,
       };
     }
 
-    case "date":
+    case "date": {
+      const now = new Date();
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const months = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+      ];
+      const pad2 = (n: number) => String(n).padStart(2, "0");
+      const posixDate = `${days[now.getDay()]} ${months[now.getMonth()]} ${String(now.getDate()).padStart(2, " ")} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} CST ${now.getFullYear()}`;
       return {
         ok: true,
         world,
         shell,
         events: [],
-        output: [
-          {
-            kind: "git",
-            text: new Date().toLocaleString(
-              locale === "zh" ? "zh-CN" : "en-US",
-            ),
-          },
-        ],
+        output: [{ kind: "git", text: posixDate }],
         gitMutation: false,
       };
+    }
 
     case "uptime": {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
       const secs = Math.max(
         1,
         Math.floor((Date.now() - shell.bootTime) / 1000),
       );
       const m = Math.floor(secs / 60);
-      const s = secs % 60;
+      const upPart = m > 0 ? `${m} mins` : `${secs} secs`;
       return {
         ok: true,
         world,
@@ -2362,7 +2483,7 @@ function executeSingleStage(
         output: [
           {
             kind: "git",
-            text: `up ${m} min ${s} sec,  1 user,  load average: 0.12, 0.08, 0.04`,
+            text: ` ${hh}:${mm}  up ${upPart}, 1 user, load averages: 0.12 0.08 0.04`,
           },
         ],
         gitMutation: false,
@@ -2496,10 +2617,14 @@ function executeSingleStage(
           output: [
             {
               kind: "error",
+              text: `ping: cannot resolve ${host}: Unknown host`,
+            },
+            {
+              kind: "note",
               text:
                 locale === "zh"
-                  ? "ping: origin: 尚未建立远程仓库（可先运行 git clone）"
-                  : "ping: origin: remote not configured (try `git clone` first)",
+                  ? "尚未建立远程仓库 origin（可先运行 `git clone`）"
+                  : "Remote origin not configured yet (try `git clone` first)",
             },
           ],
           gitMutation: false,
@@ -2512,22 +2637,28 @@ function executeSingleStage(
         shell,
         events: [],
         output: [
-          { kind: "info", text: `PING ${host} (${ip}): 56 data bytes` },
+          { kind: "git", text: `PING ${host} (${ip}): 56 data bytes` },
           {
             kind: "git",
-            text: `64 bytes from ${ip}: icmp_seq=0 ttl=64 time=0.42 ms`,
+            text: `64 bytes from ${ip}: icmp_seq=0 ttl=64 time=0.420 ms`,
           },
           {
             kind: "git",
-            text: `64 bytes from ${ip}: icmp_seq=1 ttl=64 time=0.38 ms`,
+            text: `64 bytes from ${ip}: icmp_seq=1 ttl=64 time=0.380 ms`,
           },
           {
             kind: "git",
-            text: `64 bytes from ${ip}: icmp_seq=2 ttl=64 time=0.41 ms`,
+            text: `64 bytes from ${ip}: icmp_seq=2 ttl=64 time=0.410 ms`,
+          },
+          { kind: "git", text: "" },
+          { kind: "git", text: `--- ${host} ping statistics ---` },
+          {
+            kind: "git",
+            text: "3 packets transmitted, 3 packets received, 0.0% packet loss",
           },
           {
-            kind: "success",
-            text: `--- ${host} ping statistics --- 3 packets transmitted, 0.0% packet loss`,
+            kind: "git",
+            text: "round-trip min/avg/max/stddev = 0.380/0.403/0.420/0.017 ms",
           },
         ],
         gitMutation: false,
@@ -2556,30 +2687,39 @@ function executeSingleStage(
           gitMutation: false,
         };
       }
+      const includeHeaders = Boolean(parsed.flags["-i"] || parsed.flags["-I"] || parsed.flags["--head"]);
+      const headOnly = Boolean(parsed.flags["-I"] || parsed.flags["--head"]);
+      const bodyJson = JSON.stringify(
+        {
+          service: "GitAtlas",
+          branch:
+            world.local.head.type === "branch"
+              ? world.local.head.ref
+              : "detached",
+          commits: Object.keys(world.local.commits).length,
+          status: "ready",
+        },
+        null,
+        2,
+      );
+      const out: CommandOutputLine[] = [];
+      if (includeHeaders) {
+        out.push({ kind: "git", text: "HTTP/2 200" });
+        out.push({ kind: "git", text: "content-type: application/json; charset=utf-8" });
+        out.push({ kind: "git", text: `x-request-url: ${url}` });
+        if (!headOnly) out.push({ kind: "git", text: "" });
+      }
+      if (!headOnly) {
+        for (const line of bodyJson.split("\n")) {
+          out.push({ kind: "git", text: line });
+        }
+      }
       return {
         ok: true,
         world,
         shell,
         events: [],
-        output: [
-          { kind: "info", text: `HTTP/2 200 OK  <-- ${url}` },
-          {
-            kind: "success",
-            text: JSON.stringify(
-              {
-                service: "GitAtlas",
-                branch:
-                  world.local.head.type === "branch"
-                    ? world.local.head.ref
-                    : "detached",
-                commits: Object.keys(world.local.commits).length,
-                status: "ready",
-              },
-              null,
-              2,
-            ),
-          },
-        ],
+        output: out,
         gitMutation: false,
       };
     }
@@ -2592,7 +2732,7 @@ function executeSingleStage(
           world,
           shell,
           events: [],
-          output: [{ kind: "warning", text: "usage: sudo <command>" }],
+          output: [{ kind: "error", text: "usage: sudo <command>" }],
           gitMutation: false,
         };
       }
@@ -2614,20 +2754,7 @@ function executeSingleStage(
           gitMutation: false,
         };
       }
-      const inner = executeSingleStage(world, shell, subRaw, stdin, ctx);
-      return {
-        ...inner,
-        output: [
-          {
-            kind: "hint",
-            text:
-              locale === "zh"
-                ? "[sudo] 以管理员手账权限执行："
-                : "[sudo] running with notebook root privileges:",
-          },
-          ...inner.output,
-        ],
-      };
+      return executeSingleStage(world, shell, subRaw, stdin, ctx);
     }
 
     case "nano":
@@ -2721,17 +2848,14 @@ function executeSingleStage(
         output: [
           {
             kind: "error",
-            text:
-              locale === "zh"
-                ? `zsh: 未找到命令: ${prog}`
-                : `zsh: command not found: ${prog}`,
+            text: `zsh: command not found: ${prog}`,
           },
           {
-            kind: "hint",
+            kind: "note",
             text:
               locale === "zh"
-                ? "提示：输入 `help` 查看所有 Git、Shell 工具与终端彩蛋（如 ls / tree / nano / neofetch / matrix）。"
-                : "hint: type `help` to list Git, Unix shell, and fun terminal commands (ls, tree, nano, neofetch, matrix).",
+                ? "输入 `help` 查看所有 Git、Shell 工具与终端彩蛋（如 ls / tree / nano / neofetch / matrix）。"
+                : "Type `help` to list Git, Unix shell, and fun terminal commands (ls, tree, nano, neofetch, matrix).",
           },
         ],
         gitMutation: false,
@@ -2812,6 +2936,7 @@ export function executeShellLine(
       if (res.systemAction) systemAction = res.systemAction;
       if (res.interactiveRebase) interactiveRebase = res.interactiveRebase;
 
+      const stdoutLines = res.output.filter((l) => l.kind !== "note");
       if (redirect && res.ok) {
         const abs = normalizePath(curShell.cwd, redirect.target);
         const key = pathToKey(abs);
@@ -2826,7 +2951,7 @@ export function executeShellLine(
           curShell.lastExitCode = 1;
           break;
         }
-        const textBody = res.output.map((l) => l.text).join("\n");
+        const textBody = stdoutLines.map((l) => l.text).join("\n");
         ensureParentDirs(curShell, key);
         if (
           redirect.mode === "append" &&
@@ -2841,7 +2966,7 @@ export function executeShellLine(
         stdin = "";
       } else {
         stageOutput = res.output;
-        stdin = res.output.map((l) => l.text).join("\n");
+        stdin = stdoutLines.map((l) => l.text).join("\n");
       }
 
       if (!res.ok) break;

@@ -105,7 +105,7 @@ const FLAGS_WITH_VALUE = new Set(['-m', '--message', '-u', '--set-upstream-to', 
 
 const SUBCOMMAND_FLAGS: Record<string, string[]> = {
   commit: ['--amend', '-m', '-a', '-am'],
-  branch: ['-f', '-d', '-D', '-u', '-m', '-a', '-r'],
+  branch: ['-f', '-d', '-D', '-u', '-m', '-a', '-r', '-v', '-vv'],
   checkout: ['-b'],
   switch: ['-c', '-d', '--detach'],
   merge: ['--no-ff', '--abort'],
@@ -124,7 +124,7 @@ const SUBCOMMAND_FLAGS: Record<string, string[]> = {
   stash: ['push', 'list', 'pop', 'apply', 'drop'],
   reflog: [],
   blame: [],
-  shortlog: [],
+  shortlog: ['-s', '-n', '-sn'],
   bisect: ['start', 'bad', 'good', 'reset'],
   remote: ['-v'],
   'rev-parse': [],

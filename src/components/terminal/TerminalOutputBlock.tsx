@@ -18,6 +18,8 @@ export function getOutputColor(kind: CommandOutputLine['kind']): string {
       return '#f8dc4c';
     case 'hint':
       return '#a89f92';
+    case 'note':
+      return '#b8aa96';
     case 'info':
       return '#a9c7ea';
     case 'git':
@@ -27,12 +29,15 @@ export function getOutputColor(kind: CommandOutputLine['kind']): string {
 }
 
 const BOX_OR_ART_RE = /[┌┐└┘├┤│─╭╮╯╰█▓▒░╔╗╚╝═║┬┴┼]/;
-const GRAPH_LINE_RE = /^([*|/\\ ]+[*|/\\])\s+(C\d+'*)(.*)$/;
-const DIFF_HEADER_RE = /^(diff --git |index [0-9a-f]|--- |\+\+\+ )/;
+const GRAPH_LINE_RE = /^([*|/\\ ]+[*|/\\])(?:\s+(C\d+'*)(.*))?$/;
+const COMMIT_HEADER_RE = /^(commit\s+)(C\d+'*)(.*)$/;
+const DIFF_HEADER_RE = /^(diff --git |index [0-9a-f]|new file mode |deleted file mode |--- |\+\+\+ )/;
 const DIFF_HUNK_RE = /^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@/;
-const STATUS_FILE_RE = /^(\s+)(both modified|modified|new file|deleted|renamed)(:\s+)(.+)$/;
+const STATUS_FILE_RE =
+  /^(\s+)(both modified|modified|new file|deleted|renamed|双方修改|修改|新文件|删除|重命名)([:：]\s+)(.+)$/;
 
 function isPreformattedLine(line: CommandOutputLine, inDiffBlock: boolean): boolean {
+  if (line.kind === 'note') return false;
   const t = line.text;
   if (BOX_OR_ART_RE.test(t)) return true;
   if (GRAPH_LINE_RE.test(t)) return true;
@@ -132,7 +137,30 @@ function renderGraphLine(
   commits: Record<string, unknown>,
   onSelectCommit: (id: string) => void
 ): ReactNode {
-  const [, graphPart, commitId, rest] = match;
+  const [, graphPart, commitId, rest = ''] = match;
+  // Pure graph connector line (e.g. "|\") without a commit ID
+  if (!commitId) {
+    return (
+      <span>
+        {graphPart.split('').map((ch, idx) => (
+          <span
+            key={idx}
+            style={{
+              color:
+                ch === '*'
+                  ? '#f8dc4c'
+                  : ch === '/' || ch === '\\'
+                    ? '#86c993'
+                    : '#7b7166',
+              fontWeight: ch === '*' ? 700 : 500,
+            }}
+          >
+            {ch}
+          </span>
+        ))}
+      </span>
+    );
+  }
   // Optional leading ref decoration like " (HEAD -> main, feat)"
   const refMatch = /^(\s+\()([^)]+)(\))(.*)$/.exec(rest);
 
@@ -186,6 +214,23 @@ function renderSingleLine(
 ): LineRenderResult {
   const text = line.text;
 
+  // 0. GitAtlas workbench note (clearly separated from authentic CLI stdout/stderr)
+  if (line.kind === 'note') {
+    return {
+      className:
+        'mt-1 pl-2 pr-1.5 py-0.5 rounded-r-[3px] border-l-2 border-[#c6a77d]/55 bg-[#29221b]/80 text-[11.5px] leading-[1.45]',
+      style: { color: '#b8aa96' },
+      content: (
+        <>
+          <span className="inline-block mr-1.5 px-1 py-0 rounded-[2px] border border-[#4a3f34] bg-[#211b16] text-[#c9b393] text-[9.5px] font-semibold tracking-wider uppercase select-none align-baseline">
+            GitAtlas
+          </span>
+          <span>{renderRichText(text, commits, onSelectCommit, onFillCommand)}</span>
+        </>
+      ),
+    };
+  }
+
   // 1. Diff file headers
   if (DIFF_HEADER_RE.test(text)) {
     const isTopDiff = text.startsWith('diff --git ');
@@ -221,7 +266,34 @@ function renderSingleLine(
     };
   }
 
-  // 4. git log --graph lines
+  // 4. git log / git show commit header ("commit C2 (HEAD -> main)")
+  const commitHeaderMatch = COMMIT_HEADER_RE.exec(text);
+  if (commitHeaderMatch) {
+    const [, prefix, commitId, rest] = commitHeaderMatch;
+    const refMatch = /^(\s+\()([^)]+)(\))(.*)$/.exec(rest);
+    return {
+      className: '',
+      style: { color: '#f8dc4c' },
+      content: (
+        <>
+          <span>{prefix}</span>
+          {renderWithCommitLinks(commitId, commits, onSelectCommit, 'commit-hdr')}
+          {refMatch ? (
+            <>
+              <span className="text-[#8e8478]">{refMatch[1]}</span>
+              <span className="text-[#f2885c] font-semibold">{refMatch[2]}</span>
+              <span className="text-[#8e8478]">{refMatch[3]}</span>
+              <span>{refMatch[4]}</span>
+            </>
+          ) : (
+            <span>{rest}</span>
+          )}
+        </>
+      ),
+    };
+  }
+
+  // 5. git log --graph lines
   const graphMatch = GRAPH_LINE_RE.exec(text);
   if (graphMatch) {
     return {
@@ -231,11 +303,11 @@ function renderSingleLine(
     };
   }
 
-  // 5. git status file entries (modified: / new file: / deleted: / both modified:)
+  // 6. git status file entries (modified: / new file: / deleted: / both modified: & zh equivalents)
   const statusMatch = STATUS_FILE_RE.exec(text);
   if (statusMatch) {
     const [, indent, badge, sep, filePath] = statusMatch;
-    const isConflict = badge === 'both modified';
+    const isConflict = badge === 'both modified' || badge === '双方修改';
     return {
       className: '',
       style: { color: getOutputColor(line.kind) },
@@ -255,7 +327,7 @@ function renderSingleLine(
     };
   }
 
-  // 6. Default rich text (commit links + inline code pills)
+  // 7. Default rich text (commit links + inline code pills)
   return {
     className: '',
     style: { color: getOutputColor(line.kind) },

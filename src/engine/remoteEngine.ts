@@ -9,10 +9,15 @@ import type {
   WorldState,
 } from './types';
 
-function fail(world: WorldState, error: string, hint?: string): ExecutionResult {
-  const output: CommandOutputLine[] = [{ kind: 'error', text: `fatal: ${error}` }];
-  if (hint) {
-    output.push({ kind: 'hint', text: `hint: ${hint}` });
+const ORIGIN_URL = 'https://gitatlas.dev/virtual/origin.git';
+
+function fail(world: WorldState, error: string, note?: string): ExecutionResult {
+  const hasPrefix = /^(fatal:|error:|remote:| ! \[)/.test(error);
+  const output: CommandOutputLine[] = [
+    { kind: 'error', text: hasPrefix ? error : `fatal: ${error}` },
+  ];
+  if (note) {
+    output.push({ kind: 'note', text: note });
   }
   return {
     ok: false,
@@ -77,13 +82,35 @@ export function handleClone(world: WorldState, locale: Locale = 'zh'): Execution
   syncCommitSeq(next);
 
   const commitIds = Object.keys(originRepo.commits);
+  const objCount = commitIds.length * 3;
   return {
     ok: true,
     world: next,
     events: [{ type: 'REMOTE_TRANSFER', direction: 'fetch', commitIds }],
     output: [
       { kind: 'git', text: t(locale, 'remote.cloneStart') },
-      { kind: 'success', text: t(locale, 'remote.cloneSuccess') },
+      {
+        kind: 'git',
+        text:
+          locale === 'zh'
+            ? `remote: 枚举对象: ${objCount}, 完成.`
+            : `remote: Enumerating objects: ${objCount}, done.`,
+      },
+      {
+        kind: 'git',
+        text:
+          locale === 'zh'
+            ? `remote: 对象计数中: 100% (${objCount}/${objCount}), 完成.`
+            : `remote: Counting objects: 100% (${objCount}/${objCount}), done.`,
+      },
+      {
+        kind: 'git',
+        text:
+          locale === 'zh'
+            ? `接收对象中: 100% (${objCount}/${objCount}), 完成.`
+            : `Receiving objects: 100% (${objCount}/${objCount}), done.`,
+      },
+      { kind: 'note', text: t(locale, 'remote.cloneSuccess') },
     ],
     isGitMutation: true,
   };
@@ -157,7 +184,7 @@ export function handleFakeTeamwork(
     events,
     output: [
       {
-        kind: 'info',
+        kind: 'note',
         text: t(locale, 'remote.fakeTeamworkDone', {
           branch: branchName,
           count,
@@ -198,7 +225,7 @@ export function performFetch(
       events: [],
       output: [
         { kind: 'error', text: `fatal: ${t(locale, 'remote.noOrigin')}` },
-        { kind: 'hint', text: `hint: ${t(locale, 'remote.noOriginHint')}` },
+        { kind: 'note', text: t(locale, 'remote.noOriginHint') },
       ],
     };
   }
@@ -220,6 +247,7 @@ export function performFetch(
   const copiedAll: string[] = [];
 
   if (!refspec) {
+    const refUpdates: CommandOutputLine[] = [];
     for (const [bName, bRef] of Object.entries(origin.branches)) {
       const copied = copyMissingCommits(origin, local, bRef.target);
       copiedAll.push(...copied);
@@ -235,6 +263,17 @@ export function performFetch(
           fromCommitId: prevTarget,
           toCommitId: bRef.target,
         });
+        if (!prevTarget) {
+          refUpdates.push({
+            kind: 'git',
+            text: ` * [new branch]      ${bName.padEnd(10)} -> ${rbName}`,
+          });
+        } else {
+          refUpdates.push({
+            kind: 'git',
+            text: `   ${prevTarget}..${bRef.target}  ${bName.padEnd(10)} -> ${rbName}`,
+          });
+        }
       }
     }
     syncCommitSeq(next);
@@ -251,23 +290,40 @@ export function performFetch(
         (local.remoteBranches[`o/${curBranch.name}`] ? `o/${curBranch.name}` : undefined);
     }
 
+    const out: CommandOutputLine[] = [];
+    if (refUpdates.length > 0) {
+      if (copiedAll.length > 0) {
+        const objCount = copiedAll.length * 3;
+        out.push({
+          kind: 'git',
+          text:
+            locale === 'zh'
+              ? `remote: 枚举对象: ${objCount}, 完成.`
+              : `remote: Enumerating objects: ${objCount}, done.`,
+        });
+        out.push({
+          kind: 'git',
+          text:
+            locale === 'zh'
+              ? `展开对象中: 100% (${objCount}/${objCount}), 完成.`
+              : `Unpacking objects: 100% (${objCount}/${objCount}), done.`,
+        });
+      }
+      out.push({
+        kind: 'git',
+        text: locale === 'zh' ? `来自 ${ORIGIN_URL}` : `From ${ORIGIN_URL}`,
+      });
+      out.push(...refUpdates);
+    } else {
+      out.push({ kind: 'note', text: t(locale, 'remote.fetchUpToDate') });
+    }
+
     return {
       ok: true,
       world: next,
       events,
       mergeTargetRef,
-      output: [
-        {
-          kind: 'success',
-          text:
-            copiedAll.length > 0
-              ? t(locale, 'remote.fetchDownloaded', {
-                  count: copiedAll.length,
-                  ids: copiedAll.join(', '),
-                })
-              : t(locale, 'remote.fetchUpToDate'),
-        },
-      ],
+      output: out,
     };
   }
 
@@ -304,7 +360,9 @@ export function performFetch(
         events,
         mergeTargetRef: dstName,
         output: [
-          { kind: 'success', text: t(locale, 'remote.fetchEmptySrcCreated', { headId, name: dstName }) },
+          { kind: 'git', text: locale === 'zh' ? `来自 ${ORIGIN_URL}` : `From ${ORIGIN_URL}` },
+          { kind: 'git', text: ` * [new branch]      HEAD       -> ${dstName}` },
+          { kind: 'note', text: t(locale, 'remote.fetchEmptySrcCreated', { headId, name: dstName }) },
         ],
       };
     }
@@ -357,13 +415,12 @@ export function performFetch(
       events,
       mergeTargetRef: dstName,
       output: [
+        { kind: 'git', text: locale === 'zh' ? `来自 ${ORIGIN_URL}` : `From ${ORIGIN_URL}` },
         {
-          kind: 'success',
-          text: t(locale, 'remote.fetchRefspecDone', {
-            src: srcExpr,
-            commitId: resolvedSrc.commitId,
-            dst: dstName,
-          }),
+          kind: 'git',
+          text: prevTarget
+            ? `   ${prevTarget}..${resolvedSrc.commitId}  ${srcExpr.padEnd(10)} -> ${dstName}`
+            : ` * [new branch]      ${srcExpr.padEnd(10)} -> ${dstName}`,
         },
       ],
     };
@@ -405,13 +462,12 @@ export function performFetch(
     events,
     mergeTargetRef: rbName,
     output: [
+      { kind: 'git', text: locale === 'zh' ? `来自 ${ORIGIN_URL}` : `From ${ORIGIN_URL}` },
       {
-        kind: 'success',
-        text: t(locale, 'remote.fetchPlaceDone', {
-          place: refspec,
-          rbName,
-          target: originBranch.target,
-        }),
+        kind: 'git',
+        text: prevTarget
+          ? `   ${prevTarget}..${originBranch.target}  ${refspec.padEnd(10)} -> ${rbName}`
+          : ` * [new branch]      ${refspec.padEnd(10)} -> ${rbName}`,
       },
     ],
   };
@@ -495,11 +551,28 @@ export function handlePush(
   }
 
   if (origin.lockedBranches?.includes(dstBranchName)) {
-    return fail(
+    return {
+      ok: false,
       world,
-      t(locale, 'remote.pushLocked', { branch: dstBranchName }),
-      t(locale, 'remote.pushLockedHint')
-    );
+      events: [],
+      output: [
+        { kind: 'error', text: t(locale, 'remote.pushLocked', { branch: dstBranchName }) },
+        { kind: 'git', text: `To ${ORIGIN_URL}` },
+        {
+          kind: 'error',
+          text: ` ! [remote rejected] ${dstBranchName} -> ${dstBranchName} (protected branch hook declined)`,
+        },
+        {
+          kind: 'error',
+          text:
+            locale === 'zh'
+              ? `error: 推送一些引用到 '${ORIGIN_URL}' 失败`
+              : `error: failed to push some refs to '${ORIGIN_URL}'`,
+        },
+        { kind: 'note', text: t(locale, 'remote.pushLockedHint', { branch: dstBranchName }) },
+      ],
+      isGitMutation: false,
+    };
   }
 
   if (isDelete) {
@@ -513,7 +586,10 @@ export function handlePush(
       ok: true,
       world: next,
       events,
-      output: [{ kind: 'success', text: t(locale, 'remote.pushDeleted', { branch: dstBranchName }) }],
+      output: [
+        { kind: 'git', text: `To ${ORIGIN_URL}` },
+        { kind: 'git', text: ` - [deleted]         ${dstBranchName}` },
+      ],
       isGitMutation: true,
     };
   }
@@ -528,11 +604,30 @@ export function handlePush(
     const canFastForward =
       remoteTipInLocal && isAncestor(local, existingRemote.target, srcCommitId);
     if (!canFastForward) {
-      return fail(
+      return {
+        ok: false,
         world,
-        t(locale, 'remote.pushRejectedNff', { branch: dstBranchName }),
-        t(locale, 'remote.pushRejectedNffHint')
-      );
+        events: [],
+        output: [
+          { kind: 'git', text: `To ${ORIGIN_URL}` },
+          { kind: 'error', text: t(locale, 'remote.pushRejectedNff', { branch: dstBranchName }) },
+          {
+            kind: 'error',
+            text:
+              locale === 'zh'
+                ? `error: 推送一些引用到 '${ORIGIN_URL}' 失败`
+                : `error: failed to push some refs to '${ORIGIN_URL}'`,
+          },
+          {
+            kind: 'hint',
+            text:
+              locale === 'zh'
+                ? `提示：${t(locale, 'remote.pushRejectedNffHint')}`
+                : `hint: ${t(locale, 'remote.pushRejectedNffHint')}`,
+          },
+        ],
+        isGitMutation: false,
+      };
     }
   }
 
@@ -574,22 +669,57 @@ export function handlePush(
     toCommitId: srcCommitId,
   });
 
-  const pushText = prevOriginTarget
-    ? t(locale, 'remote.pushUpdated', {
-        prev: prevOriginTarget,
-        next: srcCommitId,
-        branch: dstBranchName,
-      })
-    : t(locale, 'remote.pushNewBranch', {
-        next: srcCommitId,
-        branch: dstBranchName,
-      });
+  if (prevOriginTarget === srcCommitId) {
+    return {
+      ok: true,
+      world: next,
+      events,
+      output: [{ kind: 'git', text: locale === 'zh' ? 'Everything up-to-date' : 'Everything up-to-date' }],
+      isGitMutation: true,
+    };
+  }
+
+  const pushOut: CommandOutputLine[] = [];
+  if (copied.length > 0) {
+    const objCount = copied.length * 3;
+    pushOut.push({
+      kind: 'git',
+      text:
+        locale === 'zh'
+          ? `枚举对象: ${objCount}, 完成.`
+          : `Enumerating objects: ${objCount}, done.`,
+    });
+    pushOut.push({
+      kind: 'git',
+      text:
+        locale === 'zh'
+          ? `写入对象中: 100% (${objCount}/${objCount}), 完成.`
+          : `Writing objects: 100% (${objCount}/${objCount}), done.`,
+    });
+  }
+  pushOut.push({ kind: 'git', text: `To ${ORIGIN_URL}` });
+  if (!prevOriginTarget) {
+    pushOut.push({
+      kind: 'git',
+      text: ` * [new branch]      ${dstBranchName} -> ${dstBranchName}`,
+    });
+  } else if (force && !isAncestor(local, prevOriginTarget, srcCommitId)) {
+    pushOut.push({
+      kind: 'warning',
+      text: ` + ${prevOriginTarget}...${srcCommitId} ${dstBranchName} -> ${dstBranchName} (forced update)`,
+    });
+  } else {
+    pushOut.push({
+      kind: 'git',
+      text: `   ${prevOriginTarget}..${srcCommitId}  ${dstBranchName} -> ${dstBranchName}`,
+    });
+  }
 
   return {
     ok: true,
     world: next,
     events,
-    output: [{ kind: 'success', text: pushText }],
+    output: pushOut,
     isGitMutation: true,
   };
 }

@@ -16,7 +16,7 @@ describe('Remote Track — All 16 Levels & Safety Protections Verification', () 
     const { initialWorld } = buildLevelWorlds(level);
     const pushRes = executeCommand(initialWorld, 'git push');
     expect(pushRes.ok).toBe(false);
-    expect(pushRes.output[0].text).toContain('non-fast-forward');
+    expect(pushRes.output.some((l) => l.text.includes('non-fast-forward'))).toBe(true);
   });
 
   it('rejects direct push to locked main branch (remote-8)', () => {
@@ -24,7 +24,8 @@ describe('Remote Track — All 16 Levels & Safety Protections Verification', () 
     const { initialWorld } = buildLevelWorlds(level);
     const pushRes = executeCommand(initialWorld, 'git push');
     expect(pushRes.ok).toBe(false);
-    expect(pushRes.output[0].text).toContain('锁定');
+    expect(pushRes.output.some((l) => l.text.includes('Protected branch'))).toBe(true);
+    expect(pushRes.output.some((l) => l.kind === 'note' && l.text.includes('锁定'))).toBe(true);
   });
 
   for (const level of REMOTE_LEVELS) {

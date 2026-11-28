@@ -146,7 +146,7 @@ describe('Git Engine — Core Local Operations', () => {
 
     const descRes = executeCommand(w1, 'git describe main');
     expect(descRes.ok).toBe(true);
-    expect(descRes.output[0].text).toBe("v1_2_gC3''");
+    expect(descRes.output[0].text).toBe("v1-2-gC3''");
 
     const resetRes = executeCommand(w1, 'git reset HEAD~1');
     expect(resetRes.ok).toBe(true);

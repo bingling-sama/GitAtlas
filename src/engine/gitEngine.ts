@@ -84,10 +84,13 @@ export function cloneWorld(world: WorldState): WorldState {
   return structuredClone(world);
 }
 
-function fail(world: WorldState, error: string, hint?: string): ExecutionResult {
-  const output: CommandOutputLine[] = [{ kind: 'error', text: `fatal: ${error}` }];
-  if (hint) {
-    output.push({ kind: 'hint', text: `hint: ${hint}` });
+function fail(world: WorldState, error: string, note?: string): ExecutionResult {
+  const hasPrefix = /^(fatal:|error:|git:|git：|usage:|用法：|zsh:)/.test(error);
+  const output: CommandOutputLine[] = [
+    { kind: 'error', text: hasPrefix ? error : `fatal: ${error}` },
+  ];
+  if (note) {
+    output.push({ kind: 'note', text: note });
   }
   return {
     ok: false,
@@ -96,6 +99,62 @@ function fail(world: WorldState, error: string, hint?: string): ExecutionResult 
     output,
     isGitMutation: false,
   };
+}
+
+/** Formats a deterministic git-style timestamp for virtual commits */
+export function formatVirtualCommitDate(createdAtSeq: number): string {
+  // Base deterministic date so tests and snapshots stay stable
+  const base = new Date('2026-11-29T09:00:00+08:00');
+  const dt = new Date(base.getTime() + createdAtSeq * 15 * 60 * 1000);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  return `${days[dt.getDay()]} ${months[dt.getMonth()]} ${dt.getDate()} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())} ${dt.getFullYear()} +0800`;
+}
+
+/** Formats authentic git commit/merge diffstat summary line */
+export function formatDiffStatLine(
+  parentTree: Record<string, string> | undefined,
+  commitTree: Record<string, string> | undefined,
+  locale: Locale
+): string | null {
+  const summary = computeTreeDiffSummary(parentTree, commitTree);
+  if (summary.length === 0) return null;
+  const files = summary.length;
+  const ins = summary.reduce((acc, s) => acc + s.additions, 0);
+  const del = summary.reduce((acc, s) => acc + s.deletions, 0);
+  if (locale === 'zh') {
+    const parts = [` ${files} 个文件被修改`];
+    if (ins > 0) parts.push(`插入 ${ins} 行(+)`);
+    if (del > 0) parts.push(`删除 ${del} 行(-)`);
+    return parts.join('，');
+  }
+  const parts = [` ${files} ${files === 1 ? 'file' : 'files'} changed`];
+  if (ins > 0) parts.push(`${ins} ${ins === 1 ? 'insertion' : 'insertions'}(+)`);
+  if (del > 0) parts.push(`${del} ${del === 1 ? 'deletion' : 'deletions'}(-)`);
+  return parts.join(', ');
+}
+
+function countCommitsExclusive(repo: RepoState, fromId: string, excludeId: string): number {
+  const excluded = new Set<string>();
+  const q1 = [excludeId];
+  while (q1.length > 0) {
+    const id = q1.shift()!;
+    if (excluded.has(id)) continue;
+    excluded.add(id);
+    for (const p of repo.commits[id]?.parents ?? []) q1.push(p);
+  }
+  const visited = new Set<string>();
+  const q2 = [fromId];
+  let count = 0;
+  while (q2.length > 0) {
+    const id = q2.shift()!;
+    if (visited.has(id) || excluded.has(id)) continue;
+    visited.add(id);
+    if (repo.commits[id]) count += 1;
+    for (const p of repo.commits[id]?.parents ?? []) q2.push(p);
+  }
+  return count;
 }
 
 function createCommitOnRepo(
@@ -184,7 +243,10 @@ export function executeCommand(
         ok: true,
         world,
         events: [],
-        output: [{ kind: 'git', text: 'git version 2.47.0 (GitAtlas virtual core)' }],
+        output: [
+          { kind: 'git', text: 'git version 2.47.0' },
+          { kind: 'note', text: 'GitAtlas virtual core' },
+        ],
         isGitMutation: false,
       };
     }
@@ -393,6 +455,7 @@ function handleCommit(world: WorldState, parsed: ParsedCommand, locale: Locale):
       return fail(world, t(locale, 'engine.amendRootErr'));
     }
     const newId = nextCopiedCommitId(repo, headCommitId);
+    const finalMsg = message ?? currentCommit.message ?? `commit ${newId}`;
     createCommitOnRepo(repo, [...currentCommit.parents], {
       idOverride: newId,
       message: message ?? currentCommit.message,
@@ -409,8 +472,12 @@ function handleCommit(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events,
       output: [
         {
-          kind: 'success',
-          text: t(locale, 'engine.amended', { ref: refLabel, newId, oldId: headCommitId }),
+          kind: 'git',
+          text: t(locale, 'engine.amended', { ref: refLabel, newId, msg: finalMsg }),
+        },
+        {
+          kind: 'note',
+          text: t(locale, 'engine.amendedNote', { oldId: headCommitId, newId }),
         },
       ],
       isGitMutation: true,
@@ -425,43 +492,70 @@ function handleCommit(world: WorldState, parsed: ParsedCommand, locale: Locale):
 
   const refLabel =
     repo.head.type === 'branch' ? repo.head.ref : t(locale, 'engine.detachedHeadLabel');
+  const displayMsg = message ?? (locale === 'zh' ? `提交 ${newId}` : `commit ${newId}`);
+  const out: CommandOutputLine[] = [
+    {
+      kind: 'git',
+      text: t(locale, 'engine.committed', {
+        ref: refLabel,
+        newId,
+        msg: displayMsg,
+      }),
+    },
+  ];
+  const parentTree = repo.commits[headCommitId]?.tree;
+  const statLine = formatDiffStatLine(parentTree, repo.commits[newId]?.tree, locale);
+  if (statLine) {
+    out.push({ kind: 'git', text: statLine });
+  }
   return {
     ok: true,
     world: next,
     events,
-    output: [
-      {
-        kind: 'success',
-        text: t(locale, 'engine.committed', {
-          ref: refLabel,
-          newId,
-          msg: message ? ` "${message}"` : '',
-        }),
-      },
-    ],
+    output: out,
     isGitMutation: true,
   };
 }
 
 function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale): ExecutionResult {
   const repo = world.local;
+  const verbose = Boolean(parsed.flags['-v'] || parsed.flags['--verbose']);
+  const veryVerbose = /(?:^|\s)-vv(?:\s|$)/.test(parsed.raw);
 
   if (parsed.flags['-r'] || parsed.flags['--remotes']) {
-    const remotes = Object.values(repo.remoteBranches);
+    const remotes = Object.values(repo.remoteBranches).sort((a, b) => a.name.localeCompare(b.name));
     if (remotes.length === 0) {
       return {
         ok: true,
         world,
         events: [],
-        output: [{ kind: 'info', text: locale === 'zh' ? '（当前没有远程追踪分支）' : '(no remote-tracking branches)' }],
+        output: [
+          {
+            kind: 'note',
+            text:
+              locale === 'zh'
+                ? '当前没有远程追踪分支（真实 git branch -r 无输出）'
+                : 'No remote-tracking branches (real git branch -r produces no output)',
+          },
+        ],
         isGitMutation: false,
       };
     }
+    const maxLen = Math.max(...remotes.map((r) => r.name.length), 8);
     return {
       ok: true,
       world,
       events: [],
-      output: remotes.map((rb) => ({ kind: 'info', text: `  ${rb.name.padEnd(16)} -> ${rb.target}` })),
+      output: remotes.map((rb) => {
+        if (verbose || veryVerbose) {
+          const msg = repo.commits[rb.target]?.message ?? '';
+          return {
+            kind: 'info',
+            text: `  ${rb.name.padEnd(maxLen)} ${rb.target}${msg ? ` ${msg}` : ''}`,
+          };
+        }
+        return { kind: 'info', text: `  ${rb.name}` };
+      }),
       isGitMutation: false,
     };
   }
@@ -476,13 +570,48 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
     !parsed.flags['-M']
   ) {
     const currentBranch = repo.head.type === 'branch' ? repo.head.ref : null;
-    const lines: CommandOutputLine[] = Object.values(repo.branches).map((b) => ({
-      kind: b.name === currentBranch ? 'success' : 'git',
-      text: `${b.name === currentBranch ? '* ' : '  '}${b.name.padEnd(14)} ${b.target}${b.upstream ? ` [${b.upstream}]` : ''}`,
-    }));
+    const sortedBranches = Object.values(repo.branches).sort((a, b) => a.name.localeCompare(b.name));
+    const maxLen = Math.max(...sortedBranches.map((b) => b.name.length), 8);
+    const lines: CommandOutputLine[] = [];
+
+    if (repo.head.type === 'detached') {
+      const detachedText =
+        locale === 'zh'
+          ? `* (头指针在 ${repo.head.commitId} 分离)`
+          : `* (HEAD detached at ${repo.head.commitId})`;
+      lines.push({ kind: 'success', text: detachedText });
+    }
+
+    for (const b of sortedBranches) {
+      const isCur = b.name === currentBranch;
+      const prefix = isCur ? '* ' : '  ';
+      if (verbose || veryVerbose) {
+        const msg = repo.commits[b.target]?.message ?? '';
+        const up = veryVerbose && b.upstream ? ` [${b.upstream}]` : '';
+        lines.push({
+          kind: isCur ? 'success' : 'git',
+          text: `${prefix}${b.name.padEnd(maxLen)} ${b.target}${up}${msg ? ` ${msg}` : ''}`,
+        });
+      } else {
+        lines.push({
+          kind: isCur ? 'success' : 'git',
+          text: `${prefix}${b.name}`,
+        });
+      }
+    }
+
     if (parsed.flags['-a'] || parsed.flags['--all']) {
-      for (const rb of Object.values(repo.remoteBranches)) {
-        lines.push({ kind: 'info', text: `  remotes/${rb.name.padEnd(12)} ${rb.target}` });
+      const remotes = Object.values(repo.remoteBranches).sort((a, b) => a.name.localeCompare(b.name));
+      for (const rb of remotes) {
+        if (verbose || veryVerbose) {
+          const msg = repo.commits[rb.target]?.message ?? '';
+          lines.push({
+            kind: 'info',
+            text: `  remotes/${rb.name.padEnd(maxLen)} ${rb.target}${msg ? ` ${msg}` : ''}`,
+          });
+        } else {
+          lines.push({ kind: 'info', text: `  remotes/${rb.name}` });
+        }
       }
     }
     return { ok: true, world, events: [], output: lines, isGitMutation: false };
@@ -505,7 +634,7 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
     if (!oldName || !newName) {
       return fail(
         world,
-        locale === 'zh' ? '缺少重命名的目标分支名。' : 'Missing branch name for rename.',
+        locale === 'zh' ? '需要指定重命名的目标分支名' : 'branch name required',
         'git branch -m <old> <new>'
       );
     }
@@ -529,11 +658,11 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events,
       output: [
         {
-          kind: 'success',
+          kind: 'note',
           text:
             locale === 'zh'
-              ? `已将分支 '${oldName}' 重命名为 '${newName}' (${existing.target})`
-              : `Renamed branch '${oldName}' to '${newName}' (${existing.target})`,
+              ? `已将分支 '${oldName}' 重命名为 '${newName}' (${existing.target})（真实 git 此操作无输出）`
+              : `Renamed branch '${oldName}' to '${newName}' (${existing.target}) (real git produces no output)`,
         },
       ],
       isGitMutation: true,
@@ -546,12 +675,12 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
       return fail(world, t(locale, 'engine.branchDelNeedName'), t(locale, 'engine.branchDelHint'));
     }
     if (!nextRepo.branches[branchName]) {
-      return fail(world, t(locale, 'engine.branchMissing', { name: branchName }));
+      return fail(world, `error: ${t(locale, 'engine.branchMissing', { name: branchName })}`);
     }
     if (nextRepo.head.type === 'branch' && nextRepo.head.ref === branchName) {
       return fail(
         world,
-        t(locale, 'engine.branchDelCheckedOut', { name: branchName }),
+        `error: ${t(locale, 'engine.branchDelCheckedOut', { name: branchName })}`,
         t(locale, 'engine.branchDelCheckedOutHint')
       );
     }
@@ -562,7 +691,7 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
       ok: true,
       world: next,
       events,
-      output: [{ kind: 'success', text: t(locale, 'engine.branchDeleted', { name: branchName, target }) }],
+      output: [{ kind: 'git', text: t(locale, 'engine.branchDeleted', { name: branchName, target }) }],
       isGitMutation: true,
     };
   }
@@ -599,7 +728,7 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events,
       output: [
         {
-          kind: 'success',
+          kind: 'git',
           text: t(locale, 'engine.upstreamSet', { branch: branchName, upstream: normalizedUpstream }),
         },
       ],
@@ -636,7 +765,7 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events,
       output: [
         {
-          kind: 'success',
+          kind: 'note',
           text: t(locale, 'engine.branchForced', { name: branchName, target: resolved.commitId }),
         },
       ],
@@ -673,7 +802,7 @@ function handleBranch(world: WorldState, parsed: ParsedCommand, locale: Locale):
     events,
     output: [
       {
-        kind: 'success',
+        kind: 'note',
         text: t(locale, 'engine.branchCreated', { name: branchName, target: resolved.commitId }),
       },
     ],
@@ -704,10 +833,11 @@ function handleCheckout(world: WorldState, parsed: ParsedCommand, locale: Locale
       ? `o/${startExpr.slice('origin/'.length)}`
       : startExpr;
 
+    const upstream = repo.remoteBranches[normalizedRemote] ? normalizedRemote : undefined;
     repo.branches[newBranch] = {
       name: newBranch,
       target: resolved.commitId,
-      upstream: repo.remoteBranches[normalizedRemote] ? normalizedRemote : undefined,
+      upstream,
     };
     repo.head = { type: 'branch', ref: newBranch };
 
@@ -721,16 +851,23 @@ function handleCheckout(world: WorldState, parsed: ParsedCommand, locale: Locale
       toCommitId: resolved.commitId,
     });
 
+    const out: CommandOutputLine[] = [];
+    if (upstream) {
+      out.push({
+        kind: 'git',
+        text: t(locale, 'engine.upstreamSet', { branch: newBranch, upstream }),
+      });
+    }
+    out.push({
+      kind: 'git',
+      text: t(locale, 'engine.switchedNew', { name: newBranch }),
+    });
+
     return {
       ok: true,
       world: next,
       events,
-      output: [
-        {
-          kind: 'success',
-          text: t(locale, 'engine.switchedNew', { name: newBranch, target: resolved.commitId }),
-        },
-      ],
+      output: out,
       isGitMutation: true,
     };
   }
@@ -744,6 +881,7 @@ function handleCheckout(world: WorldState, parsed: ParsedCommand, locale: Locale
   if (!resolved.ok) return fail(world, resolved.error);
 
   if (resolved.directBranchName) {
+    const alreadyOn = repo.head.type === 'branch' && repo.head.ref === resolved.directBranchName;
     repo.head = { type: 'branch', ref: resolved.directBranchName };
     events.push({
       type: 'REF_MOVED',
@@ -753,13 +891,26 @@ function handleCheckout(world: WorldState, parsed: ParsedCommand, locale: Locale
       fromCommitId: prevHeadCommit,
       toCommitId: resolved.commitId,
     });
+    const out: CommandOutputLine[] = [
+      {
+        kind: 'git',
+        text: alreadyOn
+          ? t(locale, 'engine.alreadyOnBranch', { name: resolved.directBranchName })
+          : t(locale, 'engine.switchedBranch', { name: resolved.directBranchName }),
+      },
+    ];
+    const br = repo.branches[resolved.directBranchName];
+    if (br?.upstream && repo.remoteBranches[br.upstream]?.target === br.target) {
+      out.push({
+        kind: 'git',
+        text: t(locale, 'engine.statusUpToDate', { upstream: br.upstream }),
+      });
+    }
     return {
       ok: true,
       world: next,
       events,
-      output: [
-        { kind: 'success', text: t(locale, 'engine.switchedBranch', { name: resolved.directBranchName }) },
-      ],
+      output: out,
       isGitMutation: true,
     };
   }
@@ -774,13 +925,21 @@ function handleCheckout(world: WorldState, parsed: ParsedCommand, locale: Locale
     toCommitId: resolved.commitId,
   });
 
+  const targetMsg = repo.commits[resolved.commitId]?.message;
   return {
     ok: true,
     world: next,
     events,
     output: [
-      { kind: 'warning', text: t(locale, 'engine.detachedNote', { expr: targetExpr, target: resolved.commitId }) },
-      { kind: 'info', text: t(locale, 'engine.detachedInfo', { target: resolved.commitId }) },
+      { kind: 'git', text: t(locale, 'engine.detachedNote', { expr: targetExpr }) },
+      { kind: 'hint', text: t(locale, 'engine.detachedBody') },
+      {
+        kind: 'git',
+        text: t(locale, 'engine.detachedInfo', {
+          target: resolved.commitId,
+          msg: targetMsg ? ` ${targetMsg}` : '',
+        }),
+      },
     ],
     isGitMutation: true,
   };
@@ -827,21 +986,26 @@ function handleMerge(world: WorldState, parsed: ParsedCommand, locale: Locale): 
       ok: true,
       world,
       events: [],
-      output: [{ kind: 'info', text: t(locale, 'engine.alreadyUpToDate') }],
+      output: [{ kind: 'git', text: t(locale, 'engine.alreadyUpToDate') }],
       isGitMutation: false,
     };
   }
 
   if (isAncestor(repo, headId, targetId) && !parsed.flags['--no-ff']) {
+    const oldTree = repo.commits[headId]?.tree;
+    const newTree = repo.commits[targetId]?.tree;
     advanceHeadTo(repo, targetId, events);
+    const out: CommandOutputLine[] = [
+      { kind: 'git', text: t(locale, 'engine.mergeUpdating', { from: headId, to: targetId }) },
+      { kind: 'git', text: t(locale, 'engine.mergeFastForward') },
+    ];
+    const stat = formatDiffStatLine(oldTree, newTree, locale);
+    if (stat) out.push({ kind: 'git', text: stat });
     return {
       ok: true,
       world: next,
       events,
-      output: [
-        { kind: 'git', text: t(locale, 'engine.mergeUpdating', { from: headId, to: targetId }) },
-        { kind: 'success', text: t(locale, 'engine.mergeFastForward', { target: targetId }) },
-      ],
+      output: out,
       isGitMutation: true,
     };
   }
@@ -856,19 +1020,27 @@ function handleMerge(world: WorldState, parsed: ParsedCommand, locale: Locale): 
   );
 
   syncCommitSeq(next);
+  const finalTree = Object.keys(mergedRes.tree).length > 0 ? mergedRes.tree : repo.commits[headId]?.tree;
   const newId = createCommitOnRepo(repo, [headId, targetId], {
-    message: `Merge ${targetExpr} into ${repo.head.type === 'branch' ? repo.head.ref : headId}`,
-    tree: Object.keys(mergedRes.tree).length > 0 ? mergedRes.tree : repo.commits[headId]?.tree,
+    message: `Merge branch '${targetExpr}'`,
+    tree: finalTree,
   });
   syncCommitSeq(next);
   events.push({ type: 'COMMIT_CREATED', repo: 'local', commitId: newId, parentIds: [headId, targetId] });
   advanceHeadTo(repo, newId, events);
 
+  const out: CommandOutputLine[] = [
+    { kind: 'git', text: t(locale, 'engine.mergeCreated') },
+  ];
+  const stat = formatDiffStatLine(repo.commits[headId]?.tree, finalTree, locale);
+  if (stat) out.push({ kind: 'git', text: stat });
+  out.push({ kind: 'note', text: t(locale, 'engine.mergeCreatedNote', { id: newId }) });
+
   return {
     ok: true,
     world: next,
     events,
-    output: [{ kind: 'success', text: t(locale, 'engine.mergeCreated', { id: newId }) }],
+    output: out,
     isGitMutation: true,
   };
 }
@@ -900,6 +1072,8 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
 
   const headId = getHeadCommitId(repo);
   const ontoId = ontoRes.commitId;
+  const branchName = repo.head.type === 'branch' ? repo.head.ref : 'HEAD';
+  const refFull = repo.head.type === 'branch' ? `refs/heads/${repo.head.ref}` : 'detached HEAD';
 
   if (parsed.flags['-i'] || parsed.flags['--interactive']) {
     const commitsToReplay = getCommitsToReplay(repo, ontoId, headId);
@@ -908,7 +1082,7 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
         ok: true,
         world,
         events: [],
-        output: [{ kind: 'info', text: t(locale, 'engine.rebaseNothing') }],
+        output: [{ kind: 'git', text: t(locale, 'engine.rebaseNothing') }],
         isGitMutation: false,
       };
     }
@@ -919,7 +1093,7 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events: [],
       output: [
         {
-          kind: 'info',
+          kind: 'note',
           text: t(locale, 'engine.rebaseOpenModal', {
             onto: ontoExpr,
             ontoId,
@@ -946,7 +1120,7 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
       ok: true,
       world,
       events: [],
-      output: [{ kind: 'info', text: t(locale, 'engine.rebaseAlready', { onto: ontoExpr, ontoId }) }],
+      output: [{ kind: 'git', text: t(locale, 'engine.rebaseAlready', { branch: branchName }) }],
       isGitMutation: false,
     };
   }
@@ -957,7 +1131,7 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
       ok: true,
       world: next,
       events,
-      output: [{ kind: 'success', text: t(locale, 'engine.rebaseFF', { onto: ontoExpr, ontoId }) }],
+      output: [{ kind: 'git', text: t(locale, 'engine.rebaseFF', { branch: branchName, onto: ontoExpr }) }],
       isGitMutation: true,
     };
   }
@@ -992,9 +1166,10 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
     world: next,
     events,
     output: [
+      { kind: 'git', text: t(locale, 'engine.rebaseDone', { ref: refFull }) },
       {
-        kind: 'success',
-        text: t(locale, 'engine.rebaseDone', {
+        kind: 'note',
+        text: t(locale, 'engine.rebaseDoneNote', {
           onto: ontoExpr,
           ontoId,
           ids: createdIds.join(' -> '),
@@ -1039,18 +1214,20 @@ export function applyInteractiveRebase(
   }
 
   advanceHeadTo(repo, cursor, events);
+  const refFull = repo.head.type === 'branch' ? `refs/heads/${repo.head.ref}` : 'detached HEAD';
 
   return {
     ok: true,
     world: next,
     events,
     output: [
+      { kind: 'git', text: t(locale, 'engine.rebaseInteractiveDone', { ref: refFull }) },
       {
-        kind: 'success',
+        kind: 'note',
         text:
           createdIds.length > 0
-            ? t(locale, 'engine.rebaseInteractiveDone', { ids: createdIds.join(' -> ') })
-            : t(locale, 'engine.rebaseInteractiveDropped', { ontoId: ontoCommitId }),
+            ? t(locale, 'engine.rebaseInteractiveDoneNote', { ids: createdIds.join(' -> ') })
+            : t(locale, 'engine.rebaseInteractiveDroppedNote', { ontoId: ontoCommitId }),
       },
     ],
     isGitMutation: true,
@@ -1079,15 +1256,19 @@ function handleCherryPick(
 
   let cursor = getHeadCommitId(repo);
   const createdIds: string[] = [];
+  const out: CommandOutputLine[] = [];
+  const refLabel =
+    repo.head.type === 'branch' ? repo.head.ref : t(locale, 'engine.detachedHeadLabel');
 
   for (const cid of resolvedIds) {
     const original = repo.commits[cid];
     const copiedId = nextCopiedCommitId(repo, cid);
     const origParentTree = original?.parents[0] ? repo.commits[original.parents[0]]?.tree : undefined;
+    const prevTree = repo.commits[cursor]?.tree;
     const pickedTree =
-      original?.tree && repo.commits[cursor]?.tree
-        ? merge3WayTrees(origParentTree, repo.commits[cursor].tree, original.tree, cursor, cid).tree
-        : repo.commits[cursor]?.tree;
+      original?.tree && prevTree
+        ? merge3WayTrees(origParentTree, prevTree, original.tree, cursor, cid).tree
+        : prevTree;
     createCommitOnRepo(repo, [cursor], {
       idOverride: copiedId,
       message: original?.message,
@@ -1096,16 +1277,21 @@ function handleCherryPick(
     });
     events.push({ type: 'COMMIT_COPIED', repo: 'local', fromCommitId: cid, newCommitId: copiedId });
     createdIds.push(copiedId);
+    const msg = original?.message ?? (locale === 'zh' ? `提交 ${cid}` : `commit ${cid}`);
+    out.push({ kind: 'git', text: `[${refLabel} ${copiedId}] ${msg}` });
+    const stat = formatDiffStatLine(prevTree, pickedTree, locale);
+    if (stat) out.push({ kind: 'git', text: stat });
     cursor = copiedId;
   }
 
   advanceHeadTo(repo, cursor, events);
+  out.push({ kind: 'note', text: t(locale, 'engine.cherryDoneNote', { ids: createdIds.join(', ') }) });
 
   return {
     ok: true,
     world: next,
     events,
-    output: [{ kind: 'success', text: t(locale, 'engine.cherryDone', { ids: createdIds.join(', ') }) }],
+    output: out,
     isGitMutation: true,
   };
 }
@@ -1120,12 +1306,31 @@ function handleReset(world: WorldState, parsed: ParsedCommand, locale: Locale): 
   if (!resolved.ok) return fail(world, resolved.error);
 
   advanceHeadTo(repo, resolved.commitId, events);
+  const targetMsg = repo.commits[resolved.commitId]?.message;
+
+  if (parsed.flags['--hard']) {
+    return {
+      ok: true,
+      world: next,
+      events,
+      output: [
+        {
+          kind: 'git',
+          text: t(locale, 'engine.resetHardDone', {
+            target: resolved.commitId,
+            msg: targetMsg ? ` ${targetMsg}` : '',
+          }),
+        },
+      ],
+      isGitMutation: true,
+    };
+  }
 
   return {
     ok: true,
     world: next,
     events,
-    output: [{ kind: 'success', text: t(locale, 'engine.resetDone', { target: resolved.commitId }) }],
+    output: [{ kind: 'note', text: t(locale, 'engine.resetDoneNote', { target: resolved.commitId }) }],
     isGitMutation: true,
   };
 }
@@ -1149,35 +1354,44 @@ function handleRevert(world: WorldState, parsed: ParsedCommand, locale: Locale):
   const targetParentTree = targetCommit?.parents[0]
     ? repo.commits[targetCommit.parents[0]]?.tree
     : undefined;
+  const prevTree = repo.commits[headId]?.tree;
   const revertedTree =
-    targetCommit?.tree && repo.commits[headId]?.tree
+    targetCommit?.tree && prevTree
       ? merge3WayTrees(
           targetCommit.tree,
-          repo.commits[headId].tree,
+          prevTree,
           targetParentTree ?? {},
           headId,
           `revert-${resolved.commitId}`
         ).tree
-      : repo.commits[headId]?.tree;
+      : prevTree;
+  const revertMsg = `Revert "${targetCommit?.message ?? resolved.commitId}"`;
   createCommitOnRepo(repo, [headId], {
     idOverride: newId,
-    message: `Revert "${resolved.commitId}"`,
+    message: revertMsg,
     tree: revertedTree,
     revertsId: resolved.commitId,
   });
   events.push({ type: 'COMMIT_CREATED', repo: 'local', commitId: newId, parentIds: [headId] });
   advanceHeadTo(repo, newId, events);
 
+  const refLabel =
+    repo.head.type === 'branch' ? repo.head.ref : t(locale, 'engine.detachedHeadLabel');
+  const out: CommandOutputLine[] = [
+    { kind: 'git', text: `[${refLabel} ${newId}] ${revertMsg}` },
+  ];
+  const stat = formatDiffStatLine(prevTree, revertedTree, locale);
+  if (stat) out.push({ kind: 'git', text: stat });
+  out.push({
+    kind: 'note',
+    text: t(locale, 'engine.revertDoneNote', { newId, target: resolved.commitId }),
+  });
+
   return {
     ok: true,
     world: next,
     events,
-    output: [
-      {
-        kind: 'success',
-        text: t(locale, 'engine.revertDone', { newId, target: resolved.commitId }),
-      },
-    ],
+    output: out,
     isGitMutation: true,
   };
 }
@@ -1186,13 +1400,13 @@ function handleTag(world: WorldState, parsed: ParsedCommand, locale: Locale): Ex
   const repo = world.local;
 
   if (parsed.args.length === 0 && !parsed.flags['-d']) {
-    const tags = Object.values(repo.tags);
+    const tags = Object.values(repo.tags).sort((a, b) => a.name.localeCompare(b.name));
     if (tags.length === 0) {
       return {
         ok: true,
         world,
         events: [],
-        output: [{ kind: 'info', text: t(locale, 'engine.tagEmpty') }],
+        output: [{ kind: 'note', text: t(locale, 'engine.tagEmpty') }],
         isGitMutation: false,
       };
     }
@@ -1200,7 +1414,7 @@ function handleTag(world: WorldState, parsed: ParsedCommand, locale: Locale): Ex
       ok: true,
       world,
       events: [],
-      output: tags.map((tg) => ({ kind: 'git', text: `${tg.name.padEnd(12)} -> ${tg.target}` })),
+      output: tags.map((tg) => ({ kind: 'git', text: tg.name })),
       isGitMutation: false,
     };
   }
@@ -1212,14 +1426,15 @@ function handleTag(world: WorldState, parsed: ParsedCommand, locale: Locale): Ex
   if (parsed.flags['-d']) {
     const tagName = parsed.args[0];
     if (!tagName || !nextRepo.tags[tagName]) {
-      return fail(world, t(locale, 'engine.tagMissing', { name: tagName ?? '' }));
+      return fail(world, `error: ${t(locale, 'engine.tagMissing', { name: tagName ?? '' })}`);
     }
+    const target = nextRepo.tags[tagName].target;
     delete nextRepo.tags[tagName];
     return {
       ok: true,
       world: next,
       events,
-      output: [{ kind: 'success', text: t(locale, 'engine.tagDeleted', { name: tagName }) }],
+      output: [{ kind: 'git', text: t(locale, 'engine.tagDeleted', { name: tagName, target }) }],
       isGitMutation: true,
     };
   }
@@ -1241,7 +1456,7 @@ function handleTag(world: WorldState, parsed: ParsedCommand, locale: Locale): Ex
     world: next,
     events,
     output: [
-      { kind: 'success', text: t(locale, 'engine.tagCreated', { name: tagName, target: resolved.commitId }) },
+      { kind: 'note', text: t(locale, 'engine.tagCreated', { name: tagName, target: resolved.commitId }) },
     ],
     isGitMutation: true,
   };
@@ -1266,13 +1481,13 @@ function handleDescribe(world: WorldState, parsed: ParsedCommand, locale: Locale
   if (!bestTag) {
     return fail(
       world,
-      t(locale, 'engine.describeNoTag', { target: resolved.commitId }),
+      t(locale, 'engine.describeNoTag'),
       t(locale, 'engine.describeHint')
     );
   }
 
   const formatted =
-    bestTag.dist === 0 ? bestTag.name : `${bestTag.name}_${bestTag.dist}_g${resolved.commitId}`;
+    bestTag.dist === 0 ? bestTag.name : `${bestTag.name}-${bestTag.dist}-g${resolved.commitId}`;
 
   return {
     ok: true,
@@ -1292,24 +1507,59 @@ function handleStatus(world: WorldState, locale: Locale): ExecutionResult {
     const branch = repo.branches[repo.head.ref];
     lines.push({
       kind: 'git',
-      text: t(locale, 'engine.statusOnBranch', { branch: branch.name, commit: headCommit }),
+      text: t(locale, 'engine.statusOnBranch', { branch: branch.name }),
     });
     if (branch.upstream && repo.remoteBranches[branch.upstream]) {
       const upTarget = repo.remoteBranches[branch.upstream].target;
       if (upTarget === branch.target) {
         lines.push({
-          kind: 'info',
+          kind: 'git',
           text: t(locale, 'engine.statusUpToDate', { upstream: branch.upstream }),
+        });
+      } else if (isAncestor(repo, upTarget, branch.target)) {
+        const ahead = countCommitsExclusive(repo, branch.target, upTarget);
+        lines.push({
+          kind: 'git',
+          text: t(locale, 'engine.statusAhead', { upstream: branch.upstream, count: ahead }),
+        });
+        lines.push({
+          kind: 'hint',
+          text:
+            locale === 'zh'
+              ? '  （使用 "git push" 来发布您的本地提交）'
+              : '  (use "git push" to publish your local commits)',
+        });
+      } else if (isAncestor(repo, branch.target, upTarget)) {
+        const behind = countCommitsExclusive(repo, upTarget, branch.target);
+        lines.push({
+          kind: 'git',
+          text: t(locale, 'engine.statusBehind', { upstream: branch.upstream, count: behind }),
+        });
+        lines.push({
+          kind: 'hint',
+          text:
+            locale === 'zh'
+              ? '  （使用 "git pull" 来更新您的本地分支）'
+              : '  (use "git pull" to update your local branch)',
         });
       } else {
         const base = findMergeBase(repo, branch.target, upTarget);
+        const ahead = base ? countCommitsExclusive(repo, branch.target, base) : 1;
+        const behind = base ? countCommitsExclusive(repo, upTarget, base) : 1;
         lines.push({
-          kind: 'info',
-          text: t(locale, 'engine.statusTracking', {
-            upstream: branch.upstream,
-            target: upTarget,
-            base: base ?? t(locale, 'engine.statusNone'),
-          }),
+          kind: 'git',
+          text: t(locale, 'engine.statusDiverged', { upstream: branch.upstream }),
+        });
+        lines.push({
+          kind: 'git',
+          text: t(locale, 'engine.statusDivergedDetail', { ahead, behind }),
+        });
+        lines.push({
+          kind: 'hint',
+          text:
+            locale === 'zh'
+              ? '  （使用 "git pull" 来合并远程分支）'
+              : '  (use "git pull" to merge the remote branch into yours)',
         });
       }
     }
@@ -1320,10 +1570,6 @@ function handleStatus(world: WorldState, locale: Locale): ExecutionResult {
     });
   }
 
-  lines.push({
-    kind: 'info',
-    text: t(locale, 'engine.statusBranches', { list: Object.keys(repo.branches).join(', ') }),
-  });
   return { ok: true, world, events: [], output: lines, isGitMutation: false };
 }
 
@@ -1361,7 +1607,9 @@ function handleLog(world: WorldState, parsed?: ParsedCommand): ExecutionResult {
     }
   }
 
-  for (const id of orderedIds.slice(0, maxEntries)) {
+  const sliced = orderedIds.slice(0, maxEntries);
+  for (let idx = 0; idx < sliced.length; idx++) {
+    const id = sliced[idx];
     const commit = repo.commits[id];
     if (!commit) continue;
 
@@ -1380,24 +1628,34 @@ function handleLog(world: WorldState, parsed?: ParsedCommand): ExecutionResult {
     }
 
     const deco = refs.length > 0 ? ` (${refs.join(', ')})` : '';
-    const msg = commit.message ? `  ${commit.message}` : '';
-    const prefix = showGraph
-      ? commit.parents.length > 1
-        ? '*─╮ '
-        : commit.parents.length === 0
-          ? '● '
-          : '* '
-      : oneline
-        ? ''
-        : '* ';
+    const msg = commit.message ?? `commit ${id}`;
 
-    lines.push({
-      kind: id === headId ? 'success' : 'git',
-      text: `${prefix}${id}${deco}${msg}`,
-    });
-
-    if (showGraph && commit.parents.length > 1) {
-      lines.push({ kind: 'hint', text: `│ ╰─ merged ${commit.parents.join(' + ')}` });
+    if (oneline) {
+      const prefix = showGraph ? '* ' : '';
+      lines.push({
+        kind: 'git',
+        text: `${prefix}${id}${deco} ${msg}`,
+      });
+      if (showGraph && commit.parents.length > 1) {
+        lines.push({ kind: 'git', text: '|\\' });
+      }
+    } else {
+      const gPrefix = showGraph ? '* ' : '';
+      const gCont = showGraph ? '| ' : '';
+      lines.push({
+        kind: 'warning',
+        text: `${gPrefix}commit ${id}${deco}`,
+      });
+      if (commit.parents.length > 1) {
+        lines.push({ kind: 'git', text: `${gCont}Merge: ${commit.parents.join(' ')}` });
+      }
+      lines.push({ kind: 'git', text: `${gCont}Author: Git Explorer <explorer@gitatlas.dev>` });
+      lines.push({ kind: 'git', text: `${gCont}Date:   ${formatVirtualCommitDate(commit.createdAtSeq)}` });
+      lines.push({ kind: 'git', text: gCont.trimEnd() });
+      lines.push({ kind: 'git', text: `${gCont}    ${msg}` });
+      if (idx < sliced.length - 1) {
+        lines.push({ kind: 'git', text: showGraph && commit.parents.length > 1 ? '|\\' : gCont.trimEnd() });
+      }
     }
 
     if (parsed?.flags['-p'] || parsed?.flags['--patch']) {
@@ -1406,7 +1664,7 @@ function handleLog(world: WorldState, parsed?: ParsedCommand): ExecutionResult {
         const keys = Array.from(new Set([...Object.keys(parentTree), ...Object.keys(commit.tree)])).sort();
         for (const k of keys) {
           if (parentTree[k] !== commit.tree[k]) {
-            lines.push(...formatUnifiedDiff(k, parentTree[k], commit.tree[k], 2));
+            lines.push(...formatUnifiedDiff(k, parentTree[k], commit.tree[k], 3));
           }
         }
       }
@@ -1424,7 +1682,7 @@ function handleShow(world: WorldState, parsed: ParsedCommand, locale: Locale): E
 
   const commit = repo.commits[resolved.commitId];
   if (!commit) {
-    return fail(world, locale === 'zh' ? `找不到提交 ${resolved.commitId}` : `Commit ${resolved.commitId} not found`);
+    return fail(world, `bad object ${resolved.commitId}`);
   }
 
   const refs: string[] = [];
@@ -1434,41 +1692,45 @@ function handleShow(world: WorldState, parsed: ParsedCommand, locale: Locale): E
       refs.push(repo.head.type === 'branch' && repo.head.ref === b.name ? `HEAD -> ${b.name}` : b.name);
     }
   }
+  for (const rb of Object.values(repo.remoteBranches)) {
+    if (rb.target === commit.id) refs.push(rb.name);
+  }
   for (const tg of Object.values(repo.tags)) {
     if (tg.target === commit.id) refs.push(`tag: ${tg.name}`);
   }
 
   const out: CommandOutputLine[] = [
     { kind: 'warning', text: `commit ${commit.id}${refs.length ? ` (${refs.join(', ')})` : ''}` },
-    {
-      kind: 'info',
-      text: `Parents: ${commit.parents.length ? commit.parents.join(', ') : '(root commit)'}`,
-    },
   ];
-  if (commit.originId) {
-    out.push({ kind: 'hint', text: `Copied-From: ${commit.originId}` });
+  if (commit.parents.length > 1) {
+    out.push({ kind: 'git', text: `Merge: ${commit.parents.join(' ')}` });
   }
-  if (commit.revertsId) {
-    out.push({ kind: 'hint', text: `Reverts: ${commit.revertsId}` });
-  }
+  out.push({ kind: 'git', text: 'Author: Git Explorer <explorer@gitatlas.dev>' });
+  out.push({ kind: 'git', text: `Date:   ${formatVirtualCommitDate(commit.createdAtSeq)}` });
+  out.push({ kind: 'git', text: '' });
   out.push({
     kind: 'git',
-    text: `    ${commit.message ?? (locale === 'zh' ? '（无提交说明）' : '(no commit message)')}`,
+    text: `    ${commit.message ?? `commit ${commit.id}`}`,
   });
 
   const parentTree = commit.parents[0] ? repo.commits[commit.parents[0]]?.tree : undefined;
   const summary = computeTreeDiffSummary(parentTree, commit.tree);
   if (summary.length > 0 && commit.tree) {
-    out.push({
-      kind: 'hint',
-      text:
-        locale === 'zh'
-          ? `改动文件 (${summary.length}): ${summary.map((s) => `${s.path} (+${s.additions}/-${s.deletions})`).join(', ')}`
-          : `Changed files (${summary.length}): ${summary.map((s) => `${s.path} (+${s.additions}/-${s.deletions})`).join(', ')}`,
-    });
+    out.push({ kind: 'git', text: '' });
     for (const ch of summary) {
-      out.push(...formatUnifiedDiff(ch.path, parentTree?.[ch.path], commit.tree[ch.path], 2));
+      out.push(...formatUnifiedDiff(ch.path, parentTree?.[ch.path], commit.tree[ch.path], 3));
     }
+  }
+
+  if (commit.originId || commit.revertsId) {
+    const parts: string[] = [];
+    if (commit.originId) {
+      parts.push(locale === 'zh' ? `复制自 ${commit.originId}` : `copied from ${commit.originId}`);
+    }
+    if (commit.revertsId) {
+      parts.push(locale === 'zh' ? `反向撤销 ${commit.revertsId}` : `reverts ${commit.revertsId}`);
+    }
+    out.push({ kind: 'note', text: parts.join(' · ') });
   }
 
   return { ok: true, world, events: [], output: out, isGitMutation: false };
@@ -1477,7 +1739,10 @@ function handleShow(world: WorldState, parsed: ParsedCommand, locale: Locale): E
 function handleRevParse(world: WorldState, parsed: ParsedCommand, locale: Locale): ExecutionResult {
   const expr = parsed.args[0];
   if (!expr) {
-    return fail(world, locale === 'zh' ? '请提供引用表达式，例如 git rev-parse HEAD~1' : 'Provide a ref expression, e.g. git rev-parse HEAD~1');
+    return fail(
+      world,
+      locale === 'zh' ? '请提供引用表达式，例如 git rev-parse HEAD~1' : 'Provide a ref expression, e.g. git rev-parse HEAD~1'
+    );
   }
   const resolved = resolveRef(world.local, expr, locale);
   if (!resolved.ok) return fail(world, resolved.error);
@@ -1498,11 +1763,11 @@ function handleRemote(world: WorldState, parsed: ParsedCommand, locale: Locale):
       events: [],
       output: [
         {
-          kind: 'info',
+          kind: 'note',
           text:
             locale === 'zh'
-              ? '（未配置远程仓库，可运行 git clone 启用虚拟 origin）'
-              : '(no remotes configured; run git clone to create virtual origin)',
+              ? '未配置远程仓库（真实 git remote 无输出，可运行 `git clone` 启用虚拟 origin）'
+              : 'No remotes configured (real git remote produces no output; run `git clone` to create virtual origin)',
         },
       ],
       isGitMutation: false,

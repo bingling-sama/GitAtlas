@@ -59,7 +59,7 @@ export type AnimationEvent =
   | { type: 'TAG_CREATED'; repo: 'local' | 'origin'; name: string; commitId: string }
   | { type: 'REMOTE_TRANSFER'; direction: 'fetch' | 'push'; commitIds: string[] };
 
-export type OutputLineKind = 'git' | 'success' | 'info' | 'warning' | 'error' | 'hint';
+export type OutputLineKind = 'git' | 'success' | 'info' | 'warning' | 'error' | 'hint' | 'note';
 
 export interface CommandOutputLine {
   kind: OutputLineKind;

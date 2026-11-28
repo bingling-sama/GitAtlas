@@ -1,6 +1,6 @@
 import type { Locale } from '@/i18n';
 import { diffLines, hasConflictMarkers, merge3WayTrees } from './diffEngine';
-import { cloneWorld, executeCommand } from './gitEngine';
+import { cloneWorld, executeCommand, formatDiffStatLine } from './gitEngine';
 import { findMergeBase, getHeadCommitId, isAncestor, resolveRef } from './refResolver';
 import { syncCommitSeq } from './remoteEngine';
 import type { AnimationEvent, CommandOutputLine, ParsedCommand, WorldState } from './types';
@@ -85,12 +85,13 @@ export function applyCheckoutTreeTransition(
   }
 
   if (collisions.length > 0) {
+    const fileLines = collisions.map((f) => `\t${f}`).join('\n');
     return {
       ok: false,
       error:
         locale === 'zh'
-          ? `error: 切换分支会覆盖以下未提交的本地修改: ${collisions.join(', ')}。请先 git commit 或 git stash 保存现场。`
-          : `error: Your local changes to the following files would be overwritten: ${collisions.join(', ')}. Please commit or git stash them first.`,
+          ? `error: 您对下列文件的本地修改将被检出操作覆盖：\n${fileLines}\n请在切换分支前提交或贮藏您的修改。\n正在终止`
+          : `error: Your local changes to the following files would be overwritten by checkout:\n${fileLines}\nPlease commit your changes or stash them before you switch branches.\nAborting`,
     };
   }
 
@@ -159,27 +160,39 @@ export function handleTreeAwareCommit(
       return hasConflictMarkers(content) || !(f in nextShell.stagedFiles);
     });
     if (unresolved.length > 0) {
+      const out: CommandOutputLine[] = [
+        {
+          kind: 'error',
+          text:
+            locale === 'zh'
+              ? 'error: 您尚未完成合并（存在未解决的冲突）。'
+              : 'error: Committing is not possible because you have unmerged files.',
+        },
+        ...unresolved.map((f) => ({
+          kind: 'error' as const,
+          text: `U\t${f}`,
+        })),
+        {
+          kind: 'hint',
+          text:
+            locale === 'zh'
+              ? '提示：请在工作区改正文件，然后酌情使用 "git add/rm <文件>" 命令标记解决方案并提交。'
+              : 'hint: Fix them up in the work tree, and then use \'git add/rm <file>\' as appropriate to mark resolution and make a commit.',
+        },
+        {
+          kind: 'note',
+          text:
+            locale === 'zh'
+              ? `可用 \`nano ${unresolved[0]}\` 删除冲突标记，再执行 \`git add ${unresolved[0]}\` 和 \`git commit\`。`
+              : `Edit with \`nano ${unresolved[0]}\` to remove conflict markers, then run \`git add ${unresolved[0]}\` and \`git commit\`.`,
+        },
+      ];
       return {
         ok: false,
         world,
         shell,
         events: [],
-        output: [
-          {
-            kind: 'error',
-            text:
-              locale === 'zh'
-                ? `error: 仍有未解决或未暂存的冲突文件: ${unresolved.join(', ')}`
-                : `error: Unresolved or unstaged conflict file(s): ${unresolved.join(', ')}`,
-          },
-          {
-            kind: 'hint',
-            text:
-              locale === 'zh'
-                ? 'hint: 请先用 `nano <文件>` 删除冲突标记，再执行 `git add <文件>`，最后 `git commit`。'
-                : 'hint: Edit files with `nano <file>` to remove conflict markers, run `git add <file>`, then `git commit`.',
-          },
-        ],
+        output: out,
         gitMutation: false,
       };
     }
@@ -244,26 +257,38 @@ export function handleTreeAwareCommit(
       detail: customMsg,
     });
 
+    const refLabel =
+      repo.head.type === 'branch'
+        ? repo.head.ref
+        : locale === 'zh'
+          ? '分离头指针'
+          : 'detached HEAD';
+    const mergeOut: CommandOutputLine[] = [
+      { kind: 'git', text: `[${refLabel} ${newId}] ${customMsg}` },
+    ];
+    const stat = formatDiffStatLine(world.local.commits[headId]?.tree, mergedTree, locale);
+    if (stat) mergeOut.push({ kind: 'git', text: stat });
+    mergeOut.push({
+      kind: 'note',
+      text:
+        locale === 'zh'
+          ? `冲突已解决并完成合并提交 ${newId}`
+          : `Conflict resolved; merge commit ${newId} created`,
+    });
+
     return {
       ok: true,
       world: nextWorld,
       shell: nextShell,
       events,
-      output: [
-        {
-          kind: 'success',
-          text:
-            locale === 'zh'
-              ? `冲突已解决！已创建合并提交 ${newId}（${customMsg}）`
-              : `Conflict resolved! Created merge commit ${newId} (${customMsg})`,
-        },
-      ],
+      output: mergeOut,
       gitMutation: true,
       executedGitSubcmd: 'merge',
     };
   }
 
   // Standard commit via gitEngine, then stamp exact CommitNode.tree
+  const prevTree = getHeadTree(world);
   const nextTree = buildNextCommitTree(world, nextShell, stageAll);
   const gitRes = executeCommand(world, expandedRaw, locale);
   if (!gitRes.ok) {
@@ -282,6 +307,17 @@ export function handleTreeAwareCommit(
     gitRes.world.local.commits[newHeadId].tree = { ...nextTree };
   }
 
+  const commitOut = [...gitRes.output];
+  const statLine = formatDiffStatLine(prevTree, nextTree, locale);
+  if (statLine && !commitOut.some((l) => l.text === statLine)) {
+    const insertIdx = commitOut.findIndex((l) => l.kind === 'note');
+    if (insertIdx >= 0) {
+      commitOut.splice(insertIdx, 0, { kind: 'git', text: statLine });
+    } else {
+      commitOut.push({ kind: 'git', text: statLine });
+    }
+  }
+
   nextShell.committedFiles = { ...nextTree };
   nextShell.stagedFiles = {};
   nextShell.reflog.unshift({
@@ -296,7 +332,7 @@ export function handleTreeAwareCommit(
     world: gitRes.world,
     shell: nextShell,
     events: gitRes.events,
-    output: gitRes.output,
+    output: commitOut,
     gitMutation: gitRes.isGitMutation,
     executedGitSubcmd: 'commit',
   };
@@ -323,8 +359,8 @@ export function handleTreeAwareMerge(
             kind: 'error',
             text:
               locale === 'zh'
-                ? 'fatal: 当前没有正在进行的合并可中止。'
-                : 'fatal: There is no merge to abort.',
+                ? 'fatal: 没有要终止的合并（MERGE_HEAD 缺失）。'
+                : 'fatal: There is no merge to abort (MERGE_HEAD missing).',
           },
         ],
         gitMutation: false,
@@ -343,11 +379,11 @@ export function handleTreeAwareMerge(
       events: [],
       output: [
         {
-          kind: 'warning',
+          kind: 'note',
           text:
             locale === 'zh'
-              ? '已中止合并，工作区与暂存区已恢复至合并前状态。'
-              : 'Merge aborted; working tree restored to pre-merge state.',
+              ? '已中止合并，工作区与暂存区已恢复（真实 git merge --abort 无输出）'
+              : 'Merge aborted; working tree restored (real git merge --abort produces no output)',
         },
       ],
       gitMutation: false,
@@ -365,8 +401,15 @@ export function handleTreeAwareMerge(
           kind: 'error',
           text:
             locale === 'zh'
-              ? `fatal: 当前正处于 ${shell.pendingOp.kind.toUpperCase()} 冲突处理中，请先解决冲突或执行 --abort。`
-              : `fatal: A ${shell.pendingOp.kind} is already in progress. Resolve conflicts or run --abort.`,
+              ? 'error: 无法合并，因为您有未合并的文件。'
+              : 'error: Merging is not possible because you have unmerged files.',
+        },
+        {
+          kind: 'hint',
+          text:
+            locale === 'zh'
+              ? '提示：请在工作区改正文件，然后酌情使用 "git add/rm <文件>" 命令标记解决方案并提交。'
+              : 'hint: Fix them up in the work tree, and then use \'git add/rm <file>\' as appropriate to mark resolution and make a commit.',
         },
       ],
       gitMutation: false,
@@ -428,23 +471,33 @@ export function handleTreeAwareMerge(
         }
       }
 
-      const out: CommandOutputLine[] = mergeRes.conflicts.map((f) => ({
-        kind: 'error',
-        text: `CONFLICT (content): Merge conflict in ${f}`,
-      }));
+      const out: CommandOutputLine[] = [];
+      for (const f of mergeRes.conflicts) {
+        out.push({
+          kind: 'git',
+          text: locale === 'zh' ? `自动合并 ${f}` : `Auto-merging ${f}`,
+        });
+        out.push({
+          kind: 'error',
+          text:
+            locale === 'zh'
+              ? `冲突（内容）：合并冲突于 ${f}`
+              : `CONFLICT (content): Merge conflict in ${f}`,
+        });
+      }
       out.push({
-        kind: 'warning',
+        kind: 'git',
         text:
           locale === 'zh'
-            ? '自动合并失败！请修复冲突后暂存并提交结果。'
+            ? '自动合并失败，修正冲突然后提交修正的结果。'
             : 'Automatic merge failed; fix conflicts and then commit the result.',
       });
       out.push({
-        kind: 'hint',
+        kind: 'note',
         text:
           locale === 'zh'
-            ? `提示: 运行 \`nano ${mergeRes.conflicts[0]}\` 删除 <<<<<<< / ======= / >>>>>>> 标记并保存，然后执行 \`git add ${mergeRes.conflicts[0]}\` 和 \`git commit\`（或 \`git merge --abort\` 放弃）。`
-            : `hint: Run \`nano ${mergeRes.conflicts[0]}\` to remove conflict markers, then \`git add ${mergeRes.conflicts[0]}\` and \`git commit\` (or \`git merge --abort\`).`,
+            ? `运行 \`nano ${mergeRes.conflicts[0]}\` 删除冲突标记并保存，然后执行 \`git add ${mergeRes.conflicts[0]}\` 和 \`git commit\`（或 \`git merge --abort\` 放弃）。`
+            : `Run \`nano ${mergeRes.conflicts[0]}\` to remove conflict markers, then \`git add ${mergeRes.conflicts[0]}\` and \`git commit\` (or \`git merge --abort\`).`,
       });
 
       return {
@@ -568,26 +621,44 @@ export function handleGitBlame(
   const out: CommandOutputLine[] = currentLines.map((line, i) => {
     const owner = owners[i] ?? headId;
     const isUncommitted = shell.files[key] !== world.local.commits[headId]?.tree?.[key] && i >= prevLines.length;
-    const tag = isUncommitted ? '0000' : owner;
+    const tag = isUncommitted ? '00000000' : owner;
+    const seq = world.local.commits[owner]?.createdAtSeq ?? 0;
+    const mins = String((seq * 15) % 60).padStart(2, '0');
+    const hrs = String(9 + Math.floor((seq * 15) / 60)).padStart(2, '0');
+    const stamp = `2026-11-29 ${hrs}:${mins}:00 +0800`;
     return {
-      kind: owner === headId ? 'success' : 'git',
-      text: `${tag.padEnd(5)} (${author.slice(0, 12).padEnd(12)} ${String(i + 1).padStart(2)}) ${line}`,
+      kind: 'git',
+      text: `${tag.padEnd(5)} (${author.slice(0, 12).padEnd(12)} ${stamp} ${String(i + 1).padStart(2)}) ${line}`,
     };
   });
 
   return { ok: true, world, shell, events: [], output: out, gitMutation: false };
 }
 
-/** Handles `git shortlog` */
-export function handleGitShortlog(world: WorldState, shell: ShellState): WorkingTreeOpResult {
+/** Handles `git shortlog [-s] [-n]` */
+export function handleGitShortlog(
+  world: WorldState,
+  shell: ShellState,
+  parsed?: ParsedCommand
+): WorkingTreeOpResult {
   const repo = world.local;
   const author = shell.gitConfig['user.name'] ?? 'Git Explorer';
   const commits = Object.values(repo.commits).sort((a, b) => b.createdAtSeq - a.createdAtSeq);
+  if (parsed?.flags['-s'] || parsed?.flags['--summary']) {
+    return {
+      ok: true,
+      world,
+      shell,
+      events: [],
+      output: [{ kind: 'git', text: `${String(commits.length).padStart(6)}\t${author}` }],
+      gitMutation: false,
+    };
+  }
   const out: CommandOutputLine[] = [
-    { kind: 'warning', text: `${author} (${commits.length}):` },
+    { kind: 'git', text: `${author} (${commits.length}):` },
     ...commits.slice(0, 15).map((c) => ({
       kind: 'git' as const,
-      text: `      ${c.id}  ${c.message ?? '(commit)'}`,
+      text: `      ${c.message ?? `commit ${c.id}`}`,
     })),
   ];
   return { ok: true, world, shell, events: [], output: out, gitMutation: false };
@@ -639,11 +710,18 @@ export function handleGitBisect(
       events: [],
       output: [
         {
-          kind: 'info',
+          kind: 'git',
           text:
             locale === 'zh'
-              ? '已启动二分排障（git bisect）。请标记 `git bisect bad [ref]` 和 `git bisect good <ref>`。'
-              : 'Bisect started. Mark `git bisect bad [ref]` and `git bisect good <ref>`.',
+              ? '状态：等待好的和坏的提交'
+              : 'status: waiting for both good and bad commits',
+        },
+        {
+          kind: 'note',
+          text:
+            locale === 'zh'
+              ? '请标记 `git bisect bad [ref]` 和 `git bisect good <ref>` 开始二分排查。'
+              : 'Mark `git bisect bad [ref]` and `git bisect good <ref>` to begin bisecting.',
         },
       ],
       gitMutation: false,
@@ -659,14 +737,15 @@ export function handleGitBisect(
         events: [],
         output: [
           {
-            kind: 'hint',
-            text: locale === 'zh' ? '当前没有正在进行的 bisect。' : 'We are not bisecting.',
+            kind: 'git',
+            text: locale === 'zh' ? '我们没有在做二分查找。' : 'We are not bisecting.',
           },
         ],
         gitMutation: false,
       };
     }
     const prevHead = getHeadCommitId(repo);
+    const prevMsg = repo.commits[prevHead]?.message ?? '';
     repo.head = structuredClone(nextShell.bisect.origHead);
     const restoredId = getHeadCommitId(repo);
     nextShell.bisect = null;
@@ -674,6 +753,26 @@ export function handleGitBisect(
     nextShell.files = { ...restoredTree };
     nextShell.committedFiles = { ...restoredTree };
     nextShell.stagedFiles = {};
+    const out: CommandOutputLine[] = [
+      {
+        kind: 'git',
+        text:
+          locale === 'zh'
+            ? `之前的 HEAD 位置是 ${prevHead}${prevMsg ? ` ${prevMsg}` : ''}`
+            : `Previous HEAD position was ${prevHead}${prevMsg ? ` ${prevMsg}` : ''}`,
+      },
+      {
+        kind: 'git',
+        text:
+          repo.head.type === 'branch'
+            ? locale === 'zh'
+              ? `切换到分支 '${repo.head.ref}'`
+              : `Switched to branch '${repo.head.ref}'`
+            : locale === 'zh'
+              ? `HEAD 目前位于 ${restoredId}`
+              : `HEAD is now at ${restoredId}`,
+      },
+    ];
     return {
       ok: true,
       world: nextWorld,
@@ -688,15 +787,7 @@ export function handleGitBisect(
           toCommitId: restoredId,
         },
       ],
-      output: [
-        {
-          kind: 'success',
-          text:
-            locale === 'zh'
-              ? `已结束 bisect 并回到 ${restoredId}。`
-              : `Bisect reset to ${restoredId}.`,
-        },
-      ],
+      output: out,
       gitMutation: false,
     };
   }
@@ -712,8 +803,8 @@ export function handleGitBisect(
           kind: 'error',
           text:
             locale === 'zh'
-              ? '请先执行 `git bisect start` 开启二分查找。'
-              : 'You need to start by running `git bisect start`.',
+              ? '您需要执行 "git bisect start" 来开始'
+              : 'You need to start by "git bisect start"',
         },
       ],
       gitMutation: false,
@@ -743,6 +834,7 @@ export function handleGitBisect(
   }
 
   if (!bisect.badCommitId || bisect.goodCommitIds.length === 0) {
+    const waitingForGood = Boolean(bisect.badCommitId);
     return {
       ok: true,
       world: nextWorld,
@@ -750,11 +842,14 @@ export function handleGitBisect(
       events: [],
       output: [
         {
-          kind: 'info',
-          text:
-            locale === 'zh'
-              ? `已标记 ${resolved.commitId} 为 ${sub}，还需要标记一个 ${sub === 'bad' ? 'good' : 'bad'} 提交即可开始二分。`
-              : `Marked ${resolved.commitId} as ${sub}. Waiting for a ${sub === 'bad' ? 'good' : 'bad'} commit.`,
+          kind: 'git',
+          text: waitingForGood
+            ? locale === 'zh'
+              ? '状态：等待好的提交，已知坏的提交'
+              : 'status: waiting for good commit(s), bad commit known'
+            : locale === 'zh'
+              ? '状态：等待坏的提交，已知好的提交'
+              : 'status: waiting for bad commit, 1 good commit known',
         },
       ],
       gitMutation: false,
@@ -781,7 +876,7 @@ export function handleGitBisect(
   const testable = candidates.filter((id) => id !== bisect.badCommitId);
   if (testable.length === 0) {
     const culprit = bisect.badCommitId;
-    const msg = repo.commits[culprit]?.message ?? '';
+    const msg = repo.commits[culprit]?.message ?? `commit ${culprit}`;
     return {
       ok: true,
       world: nextWorld,
@@ -789,11 +884,20 @@ export function handleGitBisect(
       events: [],
       output: [
         {
-          kind: 'success',
+          kind: 'warning',
           text:
             locale === 'zh'
-              ? `🎯 定位成功！${culprit} 是首个引入问题的提交${msg ? ` (${msg})` : ''}。运行 \`git bisect reset\` 返回原分支。`
-              : `🎯 ${culprit} is the first bad commit${msg ? ` (${msg})` : ''}. Run \`git bisect reset\` to finish.`,
+              ? `${culprit} 是第一个坏提交`
+              : `${culprit} is the first bad commit`,
+        },
+        { kind: 'git', text: `commit ${culprit}` },
+        { kind: 'git', text: `    ${msg}` },
+        {
+          kind: 'note',
+          text:
+            locale === 'zh'
+              ? '运行 `git bisect reset` 结束二分查找并返回原分支。'
+              : 'Run `git bisect reset` to finish bisecting and return to your original branch.',
         },
       ],
       gitMutation: false,
@@ -801,6 +905,7 @@ export function handleGitBisect(
   }
 
   const mid = testable[Math.floor(testable.length / 2)];
+  const midMsg = repo.commits[mid]?.message ?? `commit ${mid}`;
   const prevHead = getHeadCommitId(repo);
   repo.head = { type: 'detached', commitId: mid };
   const midTree = getHeadTree(nextWorld);
@@ -826,12 +931,13 @@ export function handleGitBisect(
     ],
     output: [
       {
-        kind: 'warning',
+        kind: 'git',
         text:
           locale === 'zh'
-            ? `Bisecting: 剩余 ${testable.length} 个候选提交（约 ${bisect.stepsRemaining} 步），已检出中间提交 ${mid}`
-            : `Bisecting: ${testable.length} revision(s) left (~${bisect.stepsRemaining} step(s)); checked out ${mid}`,
+            ? `二分中：在此之后，还剩 ${testable.length} 个版本待测试（大概 ${bisect.stepsRemaining} 步）`
+            : `Bisecting: ${testable.length} revision(s) left to test after this (roughly ${bisect.stepsRemaining} step(s))`,
       },
+      { kind: 'git', text: `[${mid}] ${midMsg}` },
     ],
     gitMutation: false,
   };
@@ -847,66 +953,127 @@ export function getConflictAwareStatusLines(
 
   if (shell.pendingOp) {
     extra.push({
-      kind: 'error',
-      text:
-        locale === 'zh'
-          ? `未合并的路径 (Unmerged paths · ${shell.pendingOp.kind.toUpperCase()} 中):`
-          : `Unmerged paths (${shell.pendingOp.kind.toUpperCase()} in progress):`,
+      kind: 'git',
+      text: locale === 'zh' ? '您有尚未合并的路径。' : 'You have unmerged paths.',
     });
-    for (const f of shell.pendingOp.conflictFiles) {
-      const stillMarked = hasConflictMarkers(shell.files[f] ?? '');
-      const staged = f in shell.stagedFiles && !stillMarked;
-      extra.push({
-        kind: staged ? 'success' : 'error',
-        text: staged
-          ? `  resolved (staged): ${f}`
-          : `  both modified:     ${f}`,
-      });
-    }
     extra.push({
       kind: 'hint',
       text:
         locale === 'zh'
-          ? '  (修复冲突后执行 `git add <文件>` 并 `git commit`，或 `git merge --abort` 中止)'
-          : '  (fix conflicts then run `git add <file>` and `git commit`, or `git merge --abort`)',
+          ? '  （解决冲突并运行 "git commit"）'
+          : '  (fix conflicts and run "git commit")',
     });
+    extra.push({
+      kind: 'hint',
+      text:
+        locale === 'zh'
+          ? '  （使用 "git merge --abort" 终止合并）'
+          : '  (use "git merge --abort" to abort the merge)',
+    });
+    extra.push({ kind: 'git', text: '' });
+    extra.push({
+      kind: 'git',
+      text: locale === 'zh' ? '未合并的路径：' : 'Unmerged paths:',
+    });
+    extra.push({
+      kind: 'hint',
+      text:
+        locale === 'zh'
+          ? '  （使用 "git add <文件>..." 标记解决方案）'
+          : '  (use "git add <file>..." to mark resolution)',
+    });
+    for (const f of shell.pendingOp.conflictFiles) {
+      const stillMarked = hasConflictMarkers(shell.files[f] ?? '');
+      const staged = f in shell.stagedFiles && !stillMarked;
+      if (staged) {
+        extra.push({
+          kind: 'success',
+          text: locale === 'zh' ? `\t修改：     ${f}` : `\tmodified:   ${f}`,
+        });
+      } else {
+        extra.push({
+          kind: 'error',
+          text: locale === 'zh' ? `\t双方修改：   ${f}` : `\tboth modified:   ${f}`,
+        });
+      }
+    }
     return extra;
   }
 
   const summary = getWorkingTreeSummary(shell);
   if (summary.hasStaged) {
     extra.push({
-      kind: 'success',
-      text: locale === 'zh' ? '暂存区待提交的变更 (Changes to be committed):' : 'Changes to be committed:',
+      kind: 'git',
+      text: locale === 'zh' ? '要提交的变更：' : 'Changes to be committed:',
     });
-    for (const f of summary.stagedAdded) extra.push({ kind: 'success', text: `  new file:   ${f}` });
-    for (const f of summary.stagedModified) extra.push({ kind: 'success', text: `  modified:   ${f}` });
-    for (const f of summary.stagedDeleted) extra.push({ kind: 'success', text: `  deleted:    ${f}` });
-  }
-
-  if (summary.unstagedModified.length || summary.unstagedDeleted.length) {
-    extra.push({
-      kind: 'warning',
-      text: locale === 'zh' ? '未暂存的修改 (Changes not staged for commit):' : 'Changes not staged for commit:',
-    });
-    for (const f of summary.unstagedModified) extra.push({ kind: 'error', text: `  modified:   ${f}` });
-    for (const f of summary.unstagedDeleted) extra.push({ kind: 'error', text: `  deleted:    ${f}` });
-  }
-
-  if (summary.untracked.length) {
-    extra.push({
-      kind: 'hint',
-      text: locale === 'zh' ? '未跟踪文件 (Untracked files):' : 'Untracked files:',
-    });
-    for (const f of summary.untracked) extra.push({ kind: 'error', text: `  ${f}` });
-  }
-
-  if (!summary.isDirty) {
     extra.push({
       kind: 'hint',
       text:
         locale === 'zh'
-          ? '工作区干净 (nothing to commit, working tree clean)'
+          ? '  （使用 "git restore --staged <文件>..." 以取消暂存）'
+          : '  (use "git restore --staged <file>..." to unstage)',
+    });
+    for (const f of summary.stagedAdded) {
+      extra.push({ kind: 'success', text: locale === 'zh' ? `\t新文件：   ${f}` : `\tnew file:   ${f}` });
+    }
+    for (const f of summary.stagedModified) {
+      extra.push({ kind: 'success', text: locale === 'zh' ? `\t修改：     ${f}` : `\tmodified:   ${f}` });
+    }
+    for (const f of summary.stagedDeleted) {
+      extra.push({ kind: 'success', text: locale === 'zh' ? `\t删除：     ${f}` : `\tdeleted:    ${f}` });
+    }
+  }
+
+  if (summary.unstagedModified.length || summary.unstagedDeleted.length) {
+    if (extra.length > 0) extra.push({ kind: 'git', text: '' });
+    extra.push({
+      kind: 'git',
+      text: locale === 'zh' ? '尚未暂存以备提交的变更：' : 'Changes not staged for commit:',
+    });
+    extra.push({
+      kind: 'hint',
+      text:
+        locale === 'zh'
+          ? '  （使用 "git add <文件>..." 更新要提交的内容）'
+          : '  (use "git add <file>..." to update what will be committed)',
+    });
+    extra.push({
+      kind: 'hint',
+      text:
+        locale === 'zh'
+          ? '  （使用 "git restore <文件>..." 丢弃工作区的改动）'
+          : '  (use "git restore <file>..." to discard changes in working directory)',
+    });
+    for (const f of summary.unstagedModified) {
+      extra.push({ kind: 'error', text: locale === 'zh' ? `\t修改：     ${f}` : `\tmodified:   ${f}` });
+    }
+    for (const f of summary.unstagedDeleted) {
+      extra.push({ kind: 'error', text: locale === 'zh' ? `\t删除：     ${f}` : `\tdeleted:    ${f}` });
+    }
+  }
+
+  if (summary.untracked.length) {
+    if (extra.length > 0) extra.push({ kind: 'git', text: '' });
+    extra.push({
+      kind: 'git',
+      text: locale === 'zh' ? '未跟踪的文件:' : 'Untracked files:',
+    });
+    extra.push({
+      kind: 'hint',
+      text:
+        locale === 'zh'
+          ? '  （使用 "git add <文件>..." 以包含要提交的内容）'
+          : '  (use "git add <file>..." to include in what will be committed)',
+    });
+    for (const f of summary.untracked) extra.push({ kind: 'error', text: `\t${f}` });
+  }
+
+  if (!summary.isDirty) {
+    extra.push({
+      kind: 'git',
+      text:
+        locale === 'zh'
+          ? '无文件要提交，干净的工作区'
           : 'nothing to commit, working tree clean',
     });
   }
