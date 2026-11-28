@@ -1121,7 +1121,44 @@ export function GitCanvas({ isMobile = false, isKeyboardOpen = false }: GitCanva
         />
       )}
 
-      {/* Dual-Sheet Notebook Fold Divider & Origin Sheet (basis-0 ensures true 50/50 split) */}
+      {/* Dual-Sheet Notebook Fold Divider & Transfer Toast (outside overflow-hidden origin pane so the badge spans both sheets) */}
+      {isSplitWithOrigin && (
+        <div className="relative w-0 h-full shrink-0 z-20 flex items-center justify-center pointer-events-none">
+          <div className="h-full border-l-2 border-dashed border-ink-you/50" />
+          <AnimatePresence>
+            {transferToast && (
+              <motion.div
+                key={transferToast.id}
+                initial={{ opacity: 0, scale: 0.7, x: transferToast.direction === 'push' ? -30 : 30 }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.85, x: transferToast.direction === 'push' ? 30 : -30 }}
+                transition={SPRING}
+                className="absolute px-3 py-1.5 rounded-[3px] border-2 border-ink font-mono-tabular text-xs font-bold text-[#fffdf6] flex items-center gap-1.5 whitespace-nowrap shadow-md"
+                style={{
+                  backgroundColor:
+                    transferToast.direction === 'push'
+                      ? 'var(--ll-marker)'
+                      : 'var(--ll-ink-you)',
+                }}
+              >
+                {transferToast.direction === 'fetch' && (
+                  <AppIcon icon={ArrowLeft} spring="bouncy" size={14} className="size-3.5" />
+                )}
+                <span>
+                  {transferToast.direction === 'push'
+                    ? t('canvas.transferPush', { count: transferToast.count })
+                    : t('canvas.transferFetch', { count: transferToast.count })}
+                </span>
+                {transferToast.direction === 'push' && (
+                  <AppIcon icon={ArrowRight} spring="bouncy" size={14} className="size-3.5" />
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+
+      {/* Origin Sheet (basis-0 ensures true 50/50 split) */}
       <AnimatePresence initial={false}>
         {world.origin && showOriginStage && (
           <motion.div
@@ -1132,42 +1169,6 @@ export function GitCanvas({ isMobile = false, isKeyboardOpen = false }: GitCanva
             transition={CAMERA_SPRING}
             className="flex basis-0 min-w-0 h-full relative overflow-hidden"
           >
-            {isSplitWithOrigin && (
-              <div className="relative w-0 z-20 flex items-center justify-center">
-                <div className="h-full border-l-2 border-dashed border-ink-you/50" />
-                <AnimatePresence>
-                  {transferToast && (
-                    <motion.div
-                      key={transferToast.id}
-                      initial={{ opacity: 0, scale: 0.7, x: transferToast.direction === 'push' ? -30 : 30 }}
-                      animate={{ opacity: 1, scale: 1, x: 0 }}
-                      exit={{ opacity: 0, scale: 0.85, x: transferToast.direction === 'push' ? 30 : -30 }}
-                      transition={SPRING}
-                      className="absolute px-3 py-1.5 rounded-[3px] border-2 border-ink font-mono-tabular text-xs font-bold text-[#fffdf6] flex items-center gap-1.5 whitespace-nowrap shadow-md"
-                      style={{
-                        backgroundColor:
-                          transferToast.direction === 'push'
-                            ? 'var(--ll-marker)'
-                            : 'var(--ll-ink-you)',
-                      }}
-                    >
-                      {transferToast.direction === 'fetch' && (
-                        <AppIcon icon={ArrowLeft} spring="bouncy" size={14} className="size-3.5" />
-                      )}
-                      <span>
-                        {transferToast.direction === 'push'
-                          ? t('canvas.transferPush', { count: transferToast.count })
-                          : t('canvas.transferFetch', { count: transferToast.count })}
-                      </span>
-                      {transferToast.direction === 'push' && (
-                        <AppIcon icon={ArrowRight} spring="bouncy" size={14} className="size-3.5" />
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
-
             <RepoStage
               repo={world.origin}
               isOrigin
