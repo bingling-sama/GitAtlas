@@ -87,7 +87,6 @@ export const messages = {
     'canvas.copiedFrom': '复制来源',
 
     // Goal PiP & Expanded Goal Modal
-    'goal.expandPill': '展开目标便签',
     'goal.achieved': '目标已达成!',
     'goal.titleLocalRemote': '目标树 · 本地 + 远程',
     'goal.titleLocal': '目标提交树',
@@ -440,7 +439,6 @@ export const messages = {
     'canvas.copiedFrom': 'Copied from',
 
     // Goal PiP & Expanded Goal Modal
-    'goal.expandPill': 'Show Goal Note',
     'goal.achieved': 'Goal Achieved!',
     'goal.titleLocalRemote': 'Goal · local + origin',
     'goal.titleLocal': 'Goal Tree',

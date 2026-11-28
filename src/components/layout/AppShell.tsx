@@ -6,10 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CircleCheck,
   CircleQuestionMark,
   Ellipsis,
-  EyeOff,
   FlaskConical,
   Globe,
   Languages,
@@ -17,7 +15,6 @@ import {
   Moon,
   RotateCcw,
   Sun,
-  Target,
   Terminal,
   Undo2,
   X,
@@ -97,9 +94,6 @@ export function AppShell() {
   const resetMobileDagHeight = useUIStore((s) => s.resetMobileDagHeight);
   const showCheatsheet = useUIStore((s) => s.showCheatsheet);
   const toggleCheatsheet = useUIStore((s) => s.toggleCheatsheet);
-  const showGoalPiP = useUIStore((s) => s.showGoalPiP);
-  const toggleGoalPiP = useUIStore((s) => s.toggleGoalPiP);
-  const setGoalModalOpen = useUIStore((s) => s.setGoalModalOpen);
   const levelMapOpen = useUIStore((s) => s.levelMapOpen);
   const setLevelMapOpen = useUIStore((s) => s.setLevelMapOpen);
   const levelBuilderOpen = useUIStore((s) => s.levelBuilderOpen);
@@ -109,7 +103,6 @@ export function AppShell() {
 
   const mode = useWorkspaceStore((s) => s.mode);
   const activeLevelId = useWorkspaceStore((s) => s.activeLevelId);
-  const levelCompleted = useWorkspaceStore((s) => s.levelCompleted);
   const pendingRebase = useWorkspaceStore((s) => s.pendingRebase);
   const editorSession = useWorkspaceStore((s) => s.editorSession);
   const undo = useWorkspaceStore((s) => s.undo);
@@ -310,27 +303,6 @@ export function AppShell() {
 
         {isMobile ? (
           <div className="flex items-center gap-1.5 shrink-0">
-            {mode === 'level' && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                seed="btn-goal-mobile"
-                onClick={() => setGoalModalOpen(true)}
-                className="h-8 px-2 text-xs cursor-pointer"
-                title={t('app.goalTitle')}
-                aria-label={t('app.goal')}
-              >
-                <AppIcon
-                  icon={levelCompleted ? CircleCheck : Target}
-                  spring="bouncy"
-                  size={14}
-                  className={`size-3.5 ${levelCompleted ? 'text-green' : 'text-marker'}`}
-                />
-                <span>{t('app.goal')}</span>
-              </Button>
-            )}
-
             <Button
               type="button"
               variant="outline"
@@ -468,42 +440,22 @@ export function AppShell() {
         ) : (
           <div className="flex items-center gap-2 shrink-0">
             {mode === 'level' && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  seed="btn-intro"
-                  onClick={() => setIntroModalOpen(true)}
-                  className="text-sm cursor-pointer"
-                  title={t('app.introTitle')}
-                >
-                  <AppIcon
-                    icon={introModalOpen ? BookOpen : CircleQuestionMark}
-                    size={14}
-                    className="size-3.5"
-                  />
-                  <span className="hidden sm:inline">{t('app.intro')}</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={showGoalPiP ? 'secondary' : 'outline'}
-                  size="sm"
-                  seed="btn-goal"
-                  onClick={toggleGoalPiP}
-                  className="text-sm cursor-pointer"
-                  title={t('app.goalTitle')}
-                >
-                  <AppIcon
-                    icon={levelCompleted ? CircleCheck : showGoalPiP ? Target : EyeOff}
-                    spring="bouncy"
-                    size={14}
-                    className={`size-3.5 ${levelCompleted ? 'text-green' : 'text-marker'}`}
-                  />
-                  <span className="hidden sm:inline">{t('app.goal')}</span>
-                </Button>
-              </>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                seed="btn-intro"
+                onClick={() => setIntroModalOpen(true)}
+                className="text-sm cursor-pointer"
+                title={t('app.introTitle')}
+              >
+                <AppIcon
+                  icon={introModalOpen ? BookOpen : CircleQuestionMark}
+                  size={14}
+                  className="size-3.5"
+                />
+                <span className="hidden sm:inline">{t('app.intro')}</span>
+              </Button>
             )}
 
             <Button
