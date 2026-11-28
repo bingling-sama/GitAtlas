@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react';
 import {
+  ChevronDown,
   ChevronUp,
   CircleCheck,
   Lightbulb,
@@ -38,9 +39,10 @@ function clamp(val: number, min: number, max: number): number {
 
 interface GoalPiPProps {
   isMobile?: boolean;
+  isKeyboardOpen?: boolean;
 }
 
-export function GoalPiP({ isMobile = false }: GoalPiPProps) {
+export function GoalPiP({ isMobile = false, isKeyboardOpen = false }: GoalPiPProps) {
   const { locale, t } = useI18n();
   const mode = useWorkspaceStore((s) => s.mode);
   const activeLevelId = useWorkspaceStore((s) => s.activeLevelId);
@@ -235,13 +237,64 @@ export function GoalPiP({ isMobile = false }: GoalPiPProps) {
 
   return (
     <>
-      {!isMobile && (
+      {isMobile ? (
+        !isKeyboardOpen && (
+          <div
+            data-interactive="true"
+            className="absolute top-2 right-2 z-20 pointer-events-auto"
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              seed="pip-mobile-pill"
+              onClick={() => setGoalModalOpen(true)}
+              className="text-xs font-semibold cursor-pointer shadow-xs"
+            >
+              <AppIcon
+                icon={levelCompleted ? CircleCheck : Target}
+                spring="bouncy"
+                size={13}
+                className={`size-3.5 ${levelCompleted ? 'text-green' : 'text-marker'}`}
+              />
+              <span>{levelCompleted ? t('goal.achieved') : t('app.goal')}</span>
+            </Button>
+          </div>
+        )
+      ) : (
         <div
           data-interactive="true"
           className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-none"
         >
-        <AnimatePresence initial={false}>
-          {showGoalPiP && (
+        <AnimatePresence mode="wait" initial={false}>
+          {!showGoalPiP ? (
+            <motion.div
+              key="pip-pill"
+              initial={{ opacity: 0, scale: 0.9, y: -6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: -6 }}
+              transition={PIP_SPRING}
+              className="pointer-events-auto"
+            >
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                seed="pip-expand-pill"
+                onClick={toggleGoalPiP}
+                className="text-xs font-semibold cursor-pointer"
+              >
+                <AppIcon
+                  icon={levelCompleted ? CircleCheck : Target}
+                  spring="bouncy"
+                  size={14}
+                  className={`size-3.5 ${levelCompleted ? 'text-green' : 'text-marker'}`}
+                />
+                <span>{t('goal.expandPill')}</span>
+                <AppIcon icon={ChevronDown} size={14} className="size-3.5" />
+              </Button>
+            </motion.div>
+          ) : (
             <motion.div
               key="pip-card"
               initial={{ opacity: 0, scale: 0.92 }}
