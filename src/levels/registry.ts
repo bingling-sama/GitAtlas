@@ -63,6 +63,19 @@ export function getNextLevel(currentLevelId: string): LevelDefinition | undefine
   return undefined;
 }
 
+export function getPrevLevel(currentLevelId: string): LevelDefinition | undefined {
+  const idx = ALL_LEVELS.findIndex((l) => l.id === currentLevelId);
+  if (idx > 0) {
+    return ALL_LEVELS[idx - 1];
+  }
+  const customs = useCustomLevelsStore.getState().customLevels;
+  const cIdx = customs.findIndex((l) => l.id === currentLevelId);
+  if (cIdx > 0) {
+    return customs[cIdx - 1];
+  }
+  return undefined;
+}
+
 /** Runs a sequence of LevelSteps against a WorldState */
 export function runLevelSteps(
   startWorld: WorldState,

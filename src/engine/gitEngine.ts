@@ -318,6 +318,24 @@ function handleSystemCommand(
         isGitMutation: false,
         systemAction: { type: 'OPEN_LEVELS' },
       };
+    case 'next':
+      return {
+        ok: true,
+        world,
+        events: [],
+        output: [{ kind: 'info', text: t(locale, 'engine.sysNext') }],
+        isGitMutation: false,
+        systemAction: { type: 'NEXT_LEVEL' },
+      };
+    case 'prev':
+      return {
+        ok: true,
+        world,
+        events: [],
+        output: [{ kind: 'info', text: t(locale, 'engine.sysPrev') }],
+        isGitMutation: false,
+        systemAction: { type: 'PREV_LEVEL' },
+      };
     case 'sandbox':
       return {
         ok: true,

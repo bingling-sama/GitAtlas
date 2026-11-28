@@ -64,7 +64,7 @@ GitAtlas 左侧终端支持完整的 **Git 命令集**、**Unix 虚拟文件系�
 | **文本处理** | `echo`、`grep`、`wc`、`sort`、`uniq`、`rev` |
 | **Shell 环境** | `env`、`export KEY=VAL`、`alias name='cmd'`、`unalias`、`history`、`which`、`man` |
 | **系统信息与工具** | `whoami`、`hostname`、`uname`、`date`、`uptime`、`cal`、`calc`、`ping`、`curl`、`sudo` |
-| **工作台系统命令** | `help`、`clear`、`undo`、`reset`（重置当前关卡）、`goal`（切换目标预览）、`levels`（关卡地图）、`sandbox`（自由沙盒） |
+| **工作台系统命令** | `help`、`clear`、`undo`、`reset`（重置当前关卡）、`goal`（切换目标预览）、`levels`（关卡地图）、`next`（下一关）、`prev`（上一关）、`sandbox`（自由沙盒） |
 | **终端彩蛋** | `neofetch` / `fastfetch`、`fortune`、`cowsay <text>`、`figlet <text>` / `banner`、`sl`、`matrix`、`coffee` |
 
 ---

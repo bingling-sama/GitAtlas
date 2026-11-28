@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Award,
@@ -23,12 +23,31 @@ import {
 import { AppIcon } from '@/components/ui/morph-icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getLocalizedChapter, getLocalizedLevel, useI18n } from '@/i18n';
-import { ALL_CHAPTERS, ALL_LEVELS } from '@/levels/registry';
+import { ALL_CHAPTERS, ALL_LEVELS, getChapterById, getLevelById } from '@/levels/registry';
 import type { ChapterDefinition } from '@/levels/schema';
 import { useCustomLevelsStore } from '@/store/useCustomLevelsStore';
 import { useProgressStore } from '@/store/useProgressStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+type LevelMapTab = 'main' | 'remote' | 'modern';
+
+function getTabForLevel(
+  mode: 'level' | 'sandbox',
+  activeLevelId: string | null,
+  customLevels: Array<{ id: string }>
+): LevelMapTab {
+  if (mode !== 'level' || !activeLevelId) return 'main';
+  const level = getLevelById(activeLevelId);
+  if (level) {
+    const chapter = getChapterById(level.chapterId);
+    if (chapter) return chapter.track;
+  }
+  if (customLevels.some((l) => l.id === activeLevelId)) {
+    return 'modern';
+  }
+  return 'main';
+}
 
 export function LevelMapModal() {
   const { locale, t } = useI18n();
@@ -45,8 +64,58 @@ export function LevelMapModal() {
   const customLevels = useCustomLevelsStore((s) => s.customLevels);
   const deleteCustomLevel = useCustomLevelsStore((s) => s.deleteCustomLevel);
 
-  const [activeTab, setActiveTab] = useState<'main' | 'remote' | 'modern'>('main');
+  const targetTab = getTabForLevel(mode, activeLevelId, customLevels);
+  const [activeTab, setActiveTab] = useState<LevelMapTab>(targetTab);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const currentLevelRef = useRef<HTMLElement | null>(null);
+  const pendingLocateRef = useRef(false);
+
+  useEffect(() => {
+    if (!levelMapOpen) return;
+    pendingLocateRef.current = true;
+    setActiveTab(targetTab);
+  }, [levelMapOpen, targetTab]);
+
+  useEffect(() => {
+    if (!levelMapOpen || !pendingLocateRef.current) return;
+    if (mode !== 'level' || !activeLevelId) {
+      pendingLocateRef.current = false;
+      return;
+    }
+    if (activeTab !== targetTab) return;
+
+    pendingLocateRef.current = false;
+    let rafId = 0;
+    let fallbackRafId = 0;
+
+    const scrollToCurrentLevel = () => {
+      const container = scrollRef.current;
+      const target = currentLevelRef.current;
+      if (!container || !target) return false;
+      const containerRect = container.getBoundingClientRect();
+      if (containerRect.height <= 0) return false;
+      const targetRect = target.getBoundingClientRect();
+      const nextTop =
+        container.scrollTop +
+        (targetRect.top - containerRect.top) -
+        (containerRect.height - targetRect.height) / 2;
+      container.scrollTop = Math.max(0, nextTop);
+      return true;
+    };
+
+    rafId = requestAnimationFrame(() => {
+      if (!scrollToCurrentLevel()) {
+        fallbackRafId = requestAnimationFrame(() => {
+          scrollToCurrentLevel();
+        });
+      }
+    });
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      cancelAnimationFrame(fallbackRafId);
+    };
+  }, [levelMapOpen, activeTab, targetTab, mode, activeLevelId]);
 
   const allTrackLevels = [...ALL_LEVELS, ...customLevels];
   const completedCount = allTrackLevels.filter((l) => records[l.id]?.completed).length;
@@ -94,6 +163,13 @@ export function LevelMapModal() {
               return (
                 <button
                   key={level.id}
+                  ref={
+                    isCurrent
+                      ? (el) => {
+                          currentLevelRef.current = el;
+                        }
+                      : undefined
+                  }
                   type="button"
                   onClick={() => startLevel(level.id, { openIntro: true })}
                   className={`text-left p-3 rounded-[3px] border transition-[border-color,transform,box-shadow,background-color] duration-150 cursor-pointer flex flex-col gap-1.5 active:scale-[0.985] ${
@@ -246,7 +322,7 @@ export function LevelMapModal() {
 
           <div
             ref={scrollRef}
-            className="-mx-2 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-2 py-1.5 space-y-6 mt-1"
+            className="-mx-3 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-3 py-1.5 space-y-6 mt-1"
           >
             <TabsContent value="main" className="space-y-6 m-0">
               {renderChapterList(mainChapters, 'outline')}
@@ -302,6 +378,13 @@ export function LevelMapModal() {
                       return (
                         <div
                           key={level.id}
+                          ref={
+                            isCurrent
+                              ? (el) => {
+                                  currentLevelRef.current = el;
+                                }
+                              : undefined
+                          }
                           className={`p-3 rounded-[3px] border bg-slip flex flex-col justify-between gap-2 ${
                             isCurrent
                               ? 'border-marker ring-2 ring-marker/30'

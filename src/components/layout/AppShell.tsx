@@ -118,6 +118,7 @@ export function AppShell() {
   const activeChapter = rawLevel ? getChapterById(rawLevel.chapterId) : undefined;
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const canvasStageRef = useRef<HTMLElement>(null);
   const [isResizing, setIsResizing] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -640,10 +641,15 @@ export function AppShell() {
             ))}
           </div>
 
-          <main className="flex-1 h-full min-w-0 relative rounded-[4px] overflow-hidden border-2 border-ink shadow-md bg-graph">
-            <GitCanvas />
+          <main
+            ref={canvasStageRef}
+            className="flex-1 h-full min-w-0 relative flex flex-col rounded-[4px] overflow-hidden border-2 border-ink shadow-md bg-graph"
+          >
+            <div className="order-2 flex-1 min-h-0 relative z-0">
+              <GitCanvas />
+            </div>
 
-            <GoalPiP />
+            <GoalPiP stageRef={canvasStageRef} />
 
             <AnimatePresence>
               {showCheatsheet && (

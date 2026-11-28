@@ -20,7 +20,13 @@ import {
   type ShellState,
 } from '@/engine/vfs';
 import { getLocalizedLevel, t, useLocaleStore, type Locale } from '@/i18n';
-import { ALL_LEVELS, buildLevelWorlds, getLevelById } from '@/levels/registry';
+import {
+  ALL_LEVELS,
+  buildLevelWorlds,
+  getLevelById,
+  getNextLevel,
+  getPrevLevel,
+} from '@/levels/registry';
 import { useCustomLevelsStore } from './useCustomLevelsStore';
 import { useProgressStore } from './useProgressStore';
 import { useUIStore } from './useUIStore';
@@ -628,6 +634,59 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           case 'OPEN_LEVELS':
             ui.setLevelMapOpen(true);
             break;
+          case 'NEXT_LEVEL':
+          case 'PREV_LEVEL': {
+            const isNext = result.systemAction.type === 'NEXT_LEVEL';
+            if (state.mode !== 'level' || !state.activeLevelId) {
+              set({
+                terminalEntries: [
+                  ...state.terminalEntries,
+                  {
+                    id: nextEntryId(),
+                    promptRef: prompt.ref,
+                    promptDetached: prompt.detached,
+                    promptCwd: state.shell.cwd,
+                    command: trimmed,
+                    output: [{ kind: 'warning', text: t(locale, 'term.levelNavSandbox') }],
+                    ok: false,
+                  },
+                ],
+                commandHistory: nextHistory,
+                ledStatus: 'error',
+              });
+              return;
+            }
+            const targetLevel = isNext
+              ? getNextLevel(state.activeLevelId)
+              : getPrevLevel(state.activeLevelId);
+            if (!targetLevel) {
+              set({
+                terminalEntries: [
+                  ...state.terminalEntries,
+                  {
+                    id: nextEntryId(),
+                    promptRef: prompt.ref,
+                    promptDetached: prompt.detached,
+                    promptCwd: state.shell.cwd,
+                    command: trimmed,
+                    output: [
+                      {
+                        kind: 'warning',
+                        text: t(locale, isNext ? 'term.nextNoLevel' : 'term.prevNoLevel'),
+                      },
+                    ],
+                    ok: false,
+                  },
+                ],
+                commandHistory: nextHistory,
+                ledStatus: 'error',
+              });
+              return;
+            }
+            get().startLevel(targetLevel.id, { openIntro: false });
+            set({ commandHistory: nextHistory });
+            return;
+          }
           case 'ENTER_SANDBOX':
             get().enterSandbox();
             set({ commandHistory: nextHistory });

@@ -232,7 +232,7 @@ export function LevelBuilderModal() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="-mx-2 flex-1 overflow-y-auto [scrollbar-gutter:stable] px-2 py-1.5 mt-1">
+          <div className="-mx-3 flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] px-3 py-1.5 mt-1">
             <TabsContent value="visual" className="m-0">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <div className="space-y-3">
@@ -365,19 +365,18 @@ export function LevelBuilderModal() {
               </div>
             </TabsContent>
 
-            <TabsContent value="json" className="m-0 space-y-3">
-              <p className="text-xs text-ink-soft">{t('builder.jsonIntro')}</p>
+            <TabsContent value="json" className="m-0 min-h-0 flex flex-col gap-2.5">
+              <p className="text-xs text-ink-soft shrink-0">{t('builder.jsonIntro')}</p>
               <textarea
-                rows={14}
                 value={jsonInput}
                 onChange={(e) => {
                   setJsonInput(e.target.value);
                   setJsonError(null);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-[4px] border-2 border-ink bg-[#1e1a17] text-[#f8f5ee] font-mono-tabular text-xs leading-relaxed focus:outline-none"
+                className="w-full flex-1 min-h-[220px] resize-none px-3.5 py-2.5 rounded-[4px] border-2 border-ink bg-[#1e1a17] text-[#f8f5ee] font-mono-tabular text-xs leading-relaxed focus:outline-none"
               />
               {jsonError && (
-                <div className="px-3 py-2 rounded-[3px] border border-red bg-sticky-pink/40 text-xs text-red">
+                <div className="shrink-0 px-3 py-2 rounded-[3px] border border-red bg-sticky-pink/40 text-xs text-red">
                   {jsonError}
                 </div>
               )}

@@ -42,6 +42,8 @@ export const SYSTEM_COMMANDS = [
   'reset',
   'goal',
   'levels',
+  'next',
+  'prev',
   'sandbox',
 ] as const;
 

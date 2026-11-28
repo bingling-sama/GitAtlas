@@ -72,6 +72,8 @@ export type SystemAction =
   | { type: 'RESET_LEVEL' }
   | { type: 'TOGGLE_GOAL'; mode: 'toggle' | 'show' | 'hide' }
   | { type: 'OPEN_LEVELS' }
+  | { type: 'NEXT_LEVEL' }
+  | { type: 'PREV_LEVEL' }
   | { type: 'ENTER_SANDBOX' }
   | { type: 'SHOW_HELP' }
   | { type: 'OPEN_EDITOR'; filePath: string; initialContent: string; readOnly?: boolean }

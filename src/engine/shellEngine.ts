@@ -1315,6 +1315,8 @@ function executeSingleStage(
       "show",
       "hide",
       "levels",
+      "next",
+      "prev",
       "sandbox",
     ].includes(prog)
   ) {

@@ -155,5 +155,17 @@ describe('Shell Engine & Virtual Filesystem', () => {
     const ac = getAutocomplete('cat src/a', world, shell);
     expect(ac.candidates).toContain('src/app.ts');
     expect(ac.ghostSuffix).toBe('pp.ts');
+
+    // Level navigation commands (next / prev)
+    const nextRes = executeShellLine(world, shell, 'next', BASE_CTX);
+    expect(nextRes.ok).toBe(true);
+    expect(nextRes.systemAction?.type).toBe('NEXT_LEVEL');
+
+    const prevRes = executeShellLine(world, shell, 'prev', BASE_CTX);
+    expect(prevRes.ok).toBe(true);
+    expect(prevRes.systemAction?.type).toBe('PREV_LEVEL');
+
+    expect(getAutocomplete('nex', world, shell).ghostSuffix).toBe('t');
+    expect(getAutocomplete('pre', world, shell).ghostSuffix).toBe('v');
   });
 });
