@@ -54,9 +54,20 @@ interface RepoStageProps {
   isOrigin: boolean;
   selectedCommitId: string | null;
   onSelectCommit: (id: string | null) => void;
+  isMobile?: boolean;
+  isKeyboardOpen?: boolean;
+  hideSheetLabel?: boolean;
 }
 
-function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoStageProps) {
+function RepoStage({
+  repo,
+  isOrigin,
+  selectedCommitId,
+  onSelectCommit,
+  isMobile = false,
+  isKeyboardOpen = false,
+  hideSheetLabel = false,
+}: RepoStageProps) {
   const { t } = useI18n();
   const layout = useMemo(() => computeDagLayout(repo), [repo]);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -66,6 +77,20 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
   const [animateCamera, setAnimateCamera] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const dragOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchOriginRef = useRef<{
+    dist: number;
+    midX: number;
+    midY: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
+  const panRef = useRef(pan);
+  const zoomRef = useRef(zoom);
+  panRef.current = pan;
+  zoomRef.current = zoom;
+
   const fitIcon = useTransientIcon(Focus, Check, 480);
   const hasFittedOnceRef = useRef(false);
 
@@ -85,11 +110,12 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
   const fitToView = useCallback(
     (smooth = true) => {
       const { bounds } = layout;
-      const padX = 64;
-      const padY = 88;
+      const padX = isMobile ? 36 : 64;
+      const padY = isMobile ? (isKeyboardOpen ? 28 : 48) : 88;
+      const minZoom = isMobile ? 0.34 : 0.45;
       const scaleX = (size.width - padX) / bounds.width;
       const scaleY = (size.height - padY) / bounds.height;
-      const nextZoom = Math.min(1.12, Math.max(0.45, Math.min(scaleX, scaleY)));
+      const nextZoom = Math.min(1.12, Math.max(minZoom, Math.min(scaleX, scaleY)));
       const centerX = (bounds.minX + bounds.maxX) / 2;
       const centerY = (bounds.minY + bounds.maxY) / 2;
 
@@ -100,12 +126,12 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
         y: size.height / 2 - centerY * nextZoom,
       });
     },
-    [layout, size.width, size.height]
+    [layout, size.width, size.height, isMobile, isKeyboardOpen]
   );
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
-      const nextZoom = Math.min(2.2, Math.max(0.4, zoom * factor));
+      const nextZoom = Math.min(2.2, Math.max(0.35, zoom * factor));
       const ratio = nextZoom / zoom;
       const cx = size.width / 2;
       const cy = size.height / 2;
@@ -122,7 +148,7 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
   const prevSignatureRef = useRef<string>('');
   useEffect(() => {
     if (size.width === 0 || size.height === 0) return;
-    const sig = `${layout.nodes.length}:${Math.round(size.width / 80)}`;
+    const sig = `${layout.nodes.length}:${Math.round(size.width / 50)}:${Math.round(size.height / 50)}`;
     if (prevSignatureRef.current !== sig) {
       prevSignatureRef.current = sig;
       const smooth = hasFittedOnceRef.current;
@@ -136,7 +162,7 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const factor = e.deltaY < 0 ? 1.1 : 0.9;
-    const nextZoom = Math.min(2.2, Math.max(0.4, zoom * factor));
+    const nextZoom = Math.min(2.2, Math.max(0.35, zoom * factor));
     const cursorX = e.clientX - rect.left;
     const cursorY = e.clientY - rect.top;
     const ratio = nextZoom / zoom;
@@ -148,15 +174,73 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
     setZoom(nextZoom);
   };
 
+  const startPinchFromPointers = () => {
+    const pts = Array.from(activePointersRef.current.values());
+    if (pts.length < 2) return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    const dist = Math.max(10, Math.hypot(dx, dy));
+    const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+    const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+    pinchOriginRef.current = {
+      dist,
+      midX,
+      midY,
+      zoom: zoomRef.current,
+      panX: panRef.current.x,
+      panY: panRef.current.y,
+    };
+    dragOriginRef.current = null;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setAnimateCamera(false);
     setIsPanning(true);
-    dragOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (activePointersRef.current.size >= 2) {
+      startPinchFromPointers();
+    } else {
+      pinchOriginRef.current = null;
+      dragOriginRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        panX: panRef.current.x,
+        panY: panRef.current.y,
+      };
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size >= 2 && pinchOriginRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      const dist = Math.max(10, Math.hypot(dx, dy));
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+
+      const origin = pinchOriginRef.current;
+      const nextZoom = Math.min(2.2, Math.max(0.34, origin.zoom * (dist / origin.dist)));
+      const ratio = nextZoom / origin.zoom;
+
+      setZoom(nextZoom);
+      setPan({
+        x: midX - (origin.midX - origin.panX) * ratio,
+        y: midY - (origin.midY - origin.panY) * ratio,
+      });
+      return;
+    }
+
     if (!isPanning || !dragOriginRef.current) return;
     setPan({
       x: dragOriginRef.current.panX + (e.clientX - dragOriginRef.current.x),
@@ -164,9 +248,23 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
     });
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size === 1) {
+      // Transition cleanly back to single-finger pan
+      const [remaining] = Array.from(activePointersRef.current.values());
+      pinchOriginRef.current = null;
+      dragOriginRef.current = {
+        x: remaining.x,
+        y: remaining.y,
+        panX: panRef.current.x,
+        panY: panRef.current.y,
+      };
+      return;
+    }
     setIsPanning(false);
     dragOriginRef.current = null;
+    pinchOriginRef.current = null;
   };
 
   const headIsDetached = !isOrigin && repo.head.type === 'detached';
@@ -175,21 +273,22 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
   return (
     <div
       ref={containerRef}
-      className={`relative flex-1 h-full overflow-hidden select-none ${
+      className={`relative flex-1 h-full overflow-hidden select-none touch-none ${
         isPanning ? 'cursor-grabbing' : 'cursor-grab'
       } ${isOrigin ? 'dag-remote-grid' : 'dag-dot-grid'}`}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onClick={(e) => {
         if (!(e.target as HTMLElement).closest('[data-interactive="true"]')) {
           onSelectCommit(null);
         }
       }}
     >
-      {/* Classic Looseleaf Red Notebook Margin Line (Local Sheet) */}
-      {!isOrigin && (
+      {/* Classic Looseleaf Red Notebook Margin Line (Local Sheet, desktop only) */}
+      {!isOrigin && !isMobile && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-9 w-px opacity-55"
@@ -198,23 +297,39 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
       )}
 
       {/* Top-Left Notebook Sheet Label */}
-      <div className="absolute top-3.5 left-12 right-4 z-10 pointer-events-none flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <Badge
-          variant={isOrigin ? 'secondary' : 'outline'}
-          size="default"
-          seed={isOrigin ? 'sheet-origin' : 'sheet-local'}
-          className={`whitespace-nowrap shrink-0 ${isOrigin ? 'text-ink-you' : 'text-ink'}`}
+      {!hideSheetLabel && (
+        <div
+          className={`absolute z-10 pointer-events-none flex flex-wrap items-center gap-x-2 gap-y-1 ${
+            isMobile ? 'top-2 left-2.5 right-24' : 'top-3.5 left-12 right-4'
+          }`}
         >
-          {isOrigin && <AppIcon icon={Cloud} size={14} className="size-3.5" />}
-          <span>{isOrigin ? t('canvas.originSheet') : t('canvas.localSheet')}</span>
-        </Badge>
-        <span className="font-mono-tabular text-xs text-pencil-text whitespace-nowrap">
-          {t('canvas.stats', {
-            commits: layout.nodes.length,
-            branches: Object.keys(repo.branches).length,
-          })}
-        </span>
-      </div>
+          <Badge
+            variant={isOrigin ? 'secondary' : 'outline'}
+            size={isMobile ? 'sm' : 'default'}
+            seed={isOrigin ? 'sheet-origin' : 'sheet-local'}
+            className={`whitespace-nowrap shrink-0 ${isOrigin ? 'text-ink-you' : 'text-ink'}`}
+          >
+            {isOrigin && <AppIcon icon={Cloud} size={13} className="size-3" />}
+            <span>
+              {isMobile
+                ? isOrigin
+                  ? t('canvas.originShort')
+                  : t('canvas.localShort')
+                : isOrigin
+                  ? t('canvas.originSheet')
+                  : t('canvas.localSheet')}
+            </span>
+          </Badge>
+          {!isMobile && (
+            <span className="font-mono-tabular text-xs text-pencil-text whitespace-nowrap">
+              {t('canvas.stats', {
+                commits: layout.nodes.length,
+                branches: Object.keys(repo.branches).length,
+              })}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Main SVG Stage (3 Clean Layers: Edges -> Commit Nodes -> Ref Badges) */}
       <svg className="w-full h-full block">
@@ -838,66 +953,81 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
         </AnimatePresence>
       </svg>
 
-      {/* Looseleaf Paper Slip Viewport Control Dock */}
-      <Paper
-        data-interactive="true"
-        stock="slip"
-        tilt={false}
-        shadow="slip"
-        seed={isOrigin ? 'dock-origin' : 'dock-local'}
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1.5 border border-pencil-mark/70 whitespace-nowrap"
-      >
-        <button
-          type="button"
-          onClick={() => zoomAroundCenter(0.85)}
-          className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
-          aria-label={t('canvas.zoomOut')}
-          title={t('canvas.zoomOutShort')}
+      {/* Looseleaf Paper Slip Viewport Control Dock (hidden on mobile while soft keyboard is open) */}
+      {!(isMobile && isKeyboardOpen) && (
+        <Paper
+          data-interactive="true"
+          stock="slip"
+          tilt={false}
+          shadow="slip"
+          seed={isOrigin ? 'dock-origin' : 'dock-local'}
+          className={`absolute z-10 flex items-center gap-1 border border-pencil-mark/70 whitespace-nowrap ${
+            isMobile
+              ? 'bottom-2 right-2 px-1.5 py-1'
+              : 'bottom-4 left-1/2 -translate-x-1/2 px-2.5 py-1.5'
+          }`}
         >
-          <AppIcon icon={Minus} size={14} className="size-3.5" />
-        </button>
-        <span className="w-11 text-center font-mono-tabular text-xs font-semibold text-ink-soft">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => zoomAroundCenter(1.15)}
-          className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
-          aria-label={t('canvas.zoomIn')}
-          title={t('canvas.zoomInShort')}
-        >
-          <AppIcon icon={Plus} size={14} className="size-3.5" />
-        </button>
-        <div className="w-px h-4 bg-pencil-mark/50 mx-1" />
-        <button
-          type="button"
-          onClick={() => {
-            fitToView(true);
-            fitIcon.trigger();
-          }}
-          className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-sans font-semibold text-ink hover:bg-ink/10 active:scale-95 transition-transform cursor-pointer"
-          title={t('canvas.fitTitle')}
-        >
-          <AppIcon
-            icon={fitIcon.icon}
-            spring="bouncy"
-            size={14}
-            className={`size-3.5 ${fitIcon.active ? 'text-green' : ''}`}
-          />
-          <span>{t('canvas.fit')}</span>
-        </button>
-      </Paper>
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(0.85)}
+            className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
+            aria-label={t('canvas.zoomOut')}
+            title={t('canvas.zoomOutShort')}
+          >
+            <AppIcon icon={Minus} size={14} className="size-3.5" />
+          </button>
+          {!isMobile && (
+            <span className="w-11 text-center font-mono-tabular text-xs font-semibold text-ink-soft">
+              {Math.round(zoom * 100)}%
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => zoomAroundCenter(1.15)}
+            className="p-1 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
+            aria-label={t('canvas.zoomIn')}
+            title={t('canvas.zoomInShort')}
+          >
+            <AppIcon icon={Plus} size={14} className="size-3.5" />
+          </button>
+          <div className="w-px h-4 bg-pencil-mark/50 mx-0.5 sm:mx-1" />
+          <button
+            type="button"
+            onClick={() => {
+              fitToView(true);
+              fitIcon.trigger();
+            }}
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded text-xs font-sans font-semibold text-ink hover:bg-ink/10 active:scale-95 transition-transform cursor-pointer"
+            title={t('canvas.fitTitle')}
+          >
+            <AppIcon
+              icon={fitIcon.icon}
+              spring="bouncy"
+              size={14}
+              className={`size-3.5 ${fitIcon.active ? 'text-green' : ''}`}
+            />
+            {!isMobile && <span>{t('canvas.fit')}</span>}
+          </button>
+        </Paper>
+      )}
     </div>
   );
 }
 
-export function GitCanvas() {
+interface GitCanvasProps {
+  isMobile?: boolean;
+  isKeyboardOpen?: boolean;
+}
+
+export function GitCanvas({ isMobile = false, isKeyboardOpen = false }: GitCanvasProps) {
   const { t } = useI18n();
   const world = useWorkspaceStore((s) => s.world);
   const lastEvents = useWorkspaceStore((s) => s.lastEvents);
   const runCommand = useWorkspaceStore((s) => s.runCommand);
   const selectedCommitId = useUIStore((s) => s.selectedCommitId);
   const setSelectedCommitId = useUIStore((s) => s.setSelectedCommitId);
+  const mobileRemoteView = useUIStore((s) => s.mobileRemoteView);
+  const setMobileRemoteView = useUIStore((s) => s.setMobileRemoteView);
 
   const localLayout = useMemo(() => computeDagLayout(world.local), [world.local]);
   const selectedNode: LayoutNode | undefined = localLayout.nodes.find(
@@ -933,19 +1063,67 @@ export function GitCanvas() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedCommitId, setSelectedCommitId]);
 
+  const showLocalStage = !isMobile || !world.origin || mobileRemoteView !== 'origin';
+  const showOriginStage = Boolean(world.origin) && (!isMobile || mobileRemoteView !== 'local');
+  const isSplitWithOrigin = showLocalStage && showOriginStage;
+
   return (
     <div className="relative w-full h-full flex overflow-hidden">
+      {/* Mobile Remote View Switcher (Local / Origin / Split) */}
+      {isMobile && world.origin && (
+        <div
+          data-interactive="true"
+          className="absolute top-2 left-2 z-20 flex items-center gap-0.5 p-0.5 rounded-[4px] border border-ink/70 bg-slip/95 shadow-xs select-none"
+        >
+          {(
+            [
+              { id: 'local', label: t('canvas.localShort') },
+              { id: 'origin', label: t('canvas.originShort') },
+              { id: 'split', label: t('canvas.splitShort') },
+            ] as const
+          ).map((tab) => {
+            const active = mobileRemoteView === tab.id;
+            const highlightTransfer =
+              transferToast &&
+              ((tab.id === 'origin' && transferToast.direction === 'push' && !active) ||
+                (tab.id === 'local' && transferToast.direction === 'fetch' && !active));
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMobileRemoteView(tab.id)}
+                className={`relative px-2 py-0.5 rounded-[3px] text-[11px] font-mono-tabular font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-ink text-paper shadow-xs'
+                    : 'text-ink-soft hover:bg-ink/8'
+                }`}
+              >
+                {tab.label}
+                {highlightTransfer && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-marker animate-pulse" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Local Graph Paper Sheet */}
-      <RepoStage
-        repo={world.local}
-        isOrigin={false}
-        selectedCommitId={selectedCommitId}
-        onSelectCommit={setSelectedCommitId}
-      />
+      {showLocalStage && (
+        <RepoStage
+          repo={world.local}
+          isOrigin={false}
+          selectedCommitId={selectedCommitId}
+          onSelectCommit={setSelectedCommitId}
+          isMobile={isMobile}
+          isKeyboardOpen={isKeyboardOpen}
+          hideSheetLabel={isMobile && Boolean(world.origin)}
+        />
+      )}
 
       {/* Dual-Sheet Notebook Fold Divider & Origin Sheet (basis-0 ensures true 50/50 split) */}
       <AnimatePresence initial={false}>
-        {world.origin && (
+        {world.origin && showOriginStage && (
           <motion.div
             key="origin-sheet-pane"
             initial={{ opacity: 0, flexGrow: 0.0001 }}
@@ -954,51 +1132,88 @@ export function GitCanvas() {
             transition={CAMERA_SPRING}
             className="flex basis-0 min-w-0 h-full relative overflow-hidden"
           >
-            <div className="relative w-0 z-20 flex items-center justify-center">
-              <div className="h-full border-l-2 border-dashed border-ink-you/50" />
-              <AnimatePresence>
-                {transferToast && (
-                  <motion.div
-                    key={transferToast.id}
-                    initial={{ opacity: 0, scale: 0.7, x: transferToast.direction === 'push' ? -30 : 30 }}
-                    animate={{ opacity: 1, scale: 1, x: 0 }}
-                    exit={{ opacity: 0, scale: 0.85, x: transferToast.direction === 'push' ? 30 : -30 }}
-                    transition={SPRING}
-                    className="absolute px-3 py-1.5 rounded-[3px] border-2 border-ink font-mono-tabular text-xs font-bold text-[#fffdf6] flex items-center gap-1.5 whitespace-nowrap shadow-md"
-                    style={{
-                      backgroundColor:
-                        transferToast.direction === 'push'
-                          ? 'var(--ll-marker)'
-                          : 'var(--ll-ink-you)',
-                    }}
-                  >
-                    {transferToast.direction === 'fetch' && (
-                      <AppIcon icon={ArrowLeft} spring="bouncy" size={14} className="size-3.5" />
-                    )}
-                    <span>
-                      {transferToast.direction === 'push'
-                        ? t('canvas.transferPush', { count: transferToast.count })
-                        : t('canvas.transferFetch', { count: transferToast.count })}
-                    </span>
-                    {transferToast.direction === 'push' && (
-                      <AppIcon icon={ArrowRight} spring="bouncy" size={14} className="size-3.5" />
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            {isSplitWithOrigin && (
+              <div className="relative w-0 z-20 flex items-center justify-center">
+                <div className="h-full border-l-2 border-dashed border-ink-you/50" />
+                <AnimatePresence>
+                  {transferToast && (
+                    <motion.div
+                      key={transferToast.id}
+                      initial={{ opacity: 0, scale: 0.7, x: transferToast.direction === 'push' ? -30 : 30 }}
+                      animate={{ opacity: 1, scale: 1, x: 0 }}
+                      exit={{ opacity: 0, scale: 0.85, x: transferToast.direction === 'push' ? 30 : -30 }}
+                      transition={SPRING}
+                      className="absolute px-3 py-1.5 rounded-[3px] border-2 border-ink font-mono-tabular text-xs font-bold text-[#fffdf6] flex items-center gap-1.5 whitespace-nowrap shadow-md"
+                      style={{
+                        backgroundColor:
+                          transferToast.direction === 'push'
+                            ? 'var(--ll-marker)'
+                            : 'var(--ll-ink-you)',
+                      }}
+                    >
+                      {transferToast.direction === 'fetch' && (
+                        <AppIcon icon={ArrowLeft} spring="bouncy" size={14} className="size-3.5" />
+                      )}
+                      <span>
+                        {transferToast.direction === 'push'
+                          ? t('canvas.transferPush', { count: transferToast.count })
+                          : t('canvas.transferFetch', { count: transferToast.count })}
+                      </span>
+                      {transferToast.direction === 'push' && (
+                        <AppIcon icon={ArrowRight} spring="bouncy" size={14} className="size-3.5" />
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
 
             <RepoStage
               repo={world.origin}
               isOrigin
               selectedCommitId={null}
               onSelectCommit={setSelectedCommitId}
+              isMobile={isMobile}
+              isKeyboardOpen={isKeyboardOpen}
+              hideSheetLabel={isMobile}
             />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Looseleaf Index-Card Node Inspector (Bottom-Left) */}
+      {/* Mobile Transfer Toast when in single-sheet remote view */}
+      <AnimatePresence>
+        {isMobile && !isSplitWithOrigin && transferToast && (
+          <motion.div
+            key={`mobile-toast-${transferToast.id}`}
+            initial={{ opacity: 0, y: -8, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.92 }}
+            transition={SPRING}
+            className="absolute top-10 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-[3px] border-2 border-ink font-mono-tabular text-xs font-bold text-[#fffdf6] flex items-center gap-1.5 whitespace-nowrap shadow-md pointer-events-none"
+            style={{
+              backgroundColor:
+                transferToast.direction === 'push'
+                  ? 'var(--ll-marker)'
+                  : 'var(--ll-ink-you)',
+            }}
+          >
+            {transferToast.direction === 'fetch' && (
+              <AppIcon icon={ArrowLeft} spring="bouncy" size={13} className="size-3.5" />
+            )}
+            <span>
+              {transferToast.direction === 'push'
+                ? t('canvas.transferPush', { count: transferToast.count })
+                : t('canvas.transferFetch', { count: transferToast.count })}
+            </span>
+            {transferToast.direction === 'push' && (
+              <AppIcon icon={ArrowRight} spring="bouncy" size={13} className="size-3.5" />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Looseleaf Index-Card Node Inspector (Bottom-Left on desktop, Bottom-Sheet Strip on mobile) */}
       <AnimatePresence>
         {selectedNode && (
           <motion.div
@@ -1007,14 +1222,18 @@ export function GitCanvas() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.16 }}
-            className="absolute bottom-20 left-4 z-20 w-64 sm:w-72"
+            className={
+              isMobile
+                ? 'absolute bottom-2 left-2 right-2 z-30 max-h-[85%] overflow-y-auto'
+                : 'absolute bottom-20 left-4 z-20 w-64 sm:w-72'
+            }
           >
             <Paper
               stock="card"
-              tape="top"
-              tilt={-0.6}
+              tape={isMobile ? false : 'top'}
+              tilt={isMobile ? 0 : -0.6}
               seed={`inspector-${selectedNode.id}`}
-              className="p-3.5 border border-ink/70 font-sans"
+              className={isMobile ? 'p-2.5 border border-ink/70 font-sans' : 'p-3.5 border border-ink/70 font-sans'}
             >
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-pencil-mark/50">
                 <div className="flex items-center gap-2">

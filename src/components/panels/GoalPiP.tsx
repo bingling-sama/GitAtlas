@@ -37,7 +37,12 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
-export function GoalPiP() {
+interface GoalPiPProps {
+  isMobile?: boolean;
+  isKeyboardOpen?: boolean;
+}
+
+export function GoalPiP({ isMobile = false, isKeyboardOpen = false }: GoalPiPProps) {
   const { locale, t } = useI18n();
   const mode = useWorkspaceStore((s) => s.mode);
   const activeLevelId = useWorkspaceStore((s) => s.activeLevelId);
@@ -232,10 +237,35 @@ export function GoalPiP() {
 
   return (
     <>
-      <div
-        data-interactive="true"
-        className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-none"
-      >
+      {isMobile ? (
+        !isKeyboardOpen && (
+          <div
+            data-interactive="true"
+            className="absolute top-2 right-2 z-20 pointer-events-auto"
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              seed="pip-mobile-pill"
+              onClick={() => setGoalModalOpen(true)}
+              className="text-xs font-semibold cursor-pointer shadow-xs"
+            >
+              <AppIcon
+                icon={levelCompleted ? CircleCheck : Target}
+                spring="bouncy"
+                size={13}
+                className={`size-3.5 ${levelCompleted ? 'text-green' : 'text-marker'}`}
+              />
+              <span>{levelCompleted ? t('goal.achieved') : t('app.goal')}</span>
+            </Button>
+          </div>
+        )
+      ) : (
+        <div
+          data-interactive="true"
+          className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-none"
+        >
         <AnimatePresence mode="wait" initial={false}>
           {!showGoalPiP ? (
             <motion.div
@@ -476,7 +506,8 @@ export function GoalPiP() {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+        </div>
+      )}
 
       <Dialog open={goalModalOpen} onOpenChange={setGoalModalOpen}>
         <DialogContent
@@ -499,14 +530,18 @@ export function GoalPiP() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="h-[min(500px,62vh)] min-h-[360px] rounded-[4px] border border-pencil-mark/60 dag-dot-grid flex overflow-hidden">
-            <div className="flex-1 h-full relative min-w-0">
+          <div
+            className={`${
+              hasRemoteGoal ? 'h-[min(500px,56dvh)] flex-col sm:flex-row' : 'h-[min(460px,50dvh)]'
+            } min-h-[260px] sm:min-h-[360px] rounded-[4px] border border-pencil-mark/60 dag-dot-grid flex overflow-hidden`}
+          >
+            <div className="flex-1 h-full relative min-w-0 min-h-0">
               {hasRemoteGoal && (
                 <Badge
                   variant="outline"
                   size="sm"
                   seed="dlg-local"
-                  className="absolute top-3 left-3 z-10 pointer-events-none"
+                  className="absolute top-2.5 left-2.5 z-10 pointer-events-none"
                 >
                   {t('goal.localTag')}
                 </Badge>
@@ -514,17 +549,17 @@ export function GoalPiP() {
               <InteractiveMiniDag
                 repo={goalWorld.local}
                 showHead={showHeadInGoal}
-                topInset={hasRemoteGoal ? 40 : 14}
+                topInset={hasRemoteGoal ? 36 : 14}
               />
             </div>
 
             {goalWorld.origin && (
-              <div className="flex-1 h-full relative min-w-0 border-l-2 border-dashed border-ink-you/40 dag-remote-grid">
+              <div className="flex-1 h-full relative min-w-0 min-h-0 border-t-2 sm:border-t-0 sm:border-l-2 border-dashed border-ink-you/40 dag-remote-grid">
                 <Badge
                   variant="secondary"
                   size="sm"
                   seed="dlg-origin"
-                  className="absolute top-3 left-3 z-10 pointer-events-none text-ink-you"
+                  className="absolute top-2.5 left-2.5 z-10 pointer-events-none text-ink-you"
                 >
                   {t('goal.originTag')}
                 </Badge>
@@ -532,14 +567,59 @@ export function GoalPiP() {
                   repo={goalWorld.origin}
                   showHead={false}
                   isOrigin
-                  topInset={40}
+                  topInset={36}
                 />
               </div>
             )}
           </div>
 
+          {/* Hints & PAR section (always accessible in modal, especially essential on mobile) */}
+          <div className="rounded-[4px] border border-ink/20 bg-sticky-yellow/45 px-3 py-2 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono-tabular text-xs font-semibold text-ink-soft">
+                {t('goal.parSteps', { par: level.optimalSteps })}
+                {showHeadInGoal ? t('goal.checkHead') : ''}
+              </span>
+              {totalHints > 0 && (
+                <button
+                  type="button"
+                  disabled={revealedHintsCount >= totalHints}
+                  onClick={() => {
+                    revealNextHint();
+                    hintFlash.trigger();
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-[3px] border border-ink/30 bg-slip/95 text-xs font-semibold text-ink hover:bg-slip disabled:opacity-45 cursor-pointer shrink-0"
+                >
+                  <AppIcon
+                    icon={revealedHintsCount >= totalHints ? Sparkles : hintFlash.icon}
+                    spring="bouncy"
+                    size={12}
+                    className="size-3 text-marker"
+                  />
+                  <span>
+                    {revealedHintsCount < totalHints
+                      ? t('goal.hintBtn', { shown: revealedHintsCount, total: totalHints })
+                      : t('goal.allHints')}
+                  </span>
+                </button>
+              )}
+            </div>
+            {visibleHints.length > 0 && (
+              <div className="space-y-1 pt-1.5 border-t border-ink/15 max-h-28 overflow-y-auto">
+                {visibleHints.map((hint, idx) => (
+                  <p key={idx} className="text-xs leading-relaxed text-ink">
+                    <span className="font-mono-tabular font-bold text-orange-text mr-1">
+                      #{idx + 1}
+                    </span>
+                    {hint}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+
           <DialogFooter className="sm:items-center sm:justify-between">
-            <span className="text-xs text-pencil-text font-sans">
+            <span className="hidden sm:inline text-xs text-pencil-text font-sans">
               {t('goal.modalInteractHint')}
             </span>
             <Button

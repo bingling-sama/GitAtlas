@@ -217,7 +217,9 @@ export function InlineNanoEditor({ session, onSave, onClose }: InlineNanoEditorP
             onScroll={handleScroll}
             onKeyDown={handleKeyDown}
             spellCheck={false}
-            className="tty-scroll relative z-10 w-full h-full resize-none bg-transparent px-3.5 py-3 text-[13px] leading-[1.68] text-[#f4efe6] focus:outline-none whitespace-pre-wrap break-words"
+            autoCapitalize="none"
+            autoCorrect="off"
+            className="tty-scroll relative z-10 w-full h-full resize-none bg-transparent px-3.5 py-3 text-[16px] md:text-[13px] leading-[1.68] text-[#f4efe6] focus:outline-none whitespace-pre-wrap break-words"
           />
         </div>
       </div>

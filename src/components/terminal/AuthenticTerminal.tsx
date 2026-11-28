@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDown, ArrowUp, KeyboardOff } from 'lucide';
+import { AppIcon } from '@/components/ui/morph-icon';
 import { getAutocomplete } from '@/engine/parser';
 import { getWorkingTreeSummary } from '@/engine/vfs';
+import { useIsCoarsePointer } from '@/hooks/use-mobile-viewport';
 import { useI18n } from '@/i18n';
 import { getLevelById } from '@/levels/registry';
 import { useUIStore } from '@/store/useUIStore';
@@ -115,8 +118,18 @@ function findLongestCommonPrefix(items: string[]): string {
   return prefix;
 }
 
-export function AuthenticTerminal() {
+interface AuthenticTerminalProps {
+  isMobile?: boolean;
+  isKeyboardOpen?: boolean;
+}
+
+export function AuthenticTerminal({
+  isMobile = false,
+  isKeyboardOpen = false,
+}: AuthenticTerminalProps) {
   const { locale, t } = useI18n();
+  const isCoarsePointer = useIsCoarsePointer();
+  const suppressAutoFocus = isMobile || isCoarsePointer;
   const world = useWorkspaceStore((s) => s.world);
   const shell = useWorkspaceStore((s) => s.shell);
   const mode = useWorkspaceStore((s) => s.mode);
@@ -169,10 +182,21 @@ export function AuthenticTerminal() {
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimerRef = useRef<number | null>(null);
+  const isComposingRef = useRef(false);
   const initialEntryIdsRef = useRef<Set<string> | null>(null);
   if (initialEntryIdsRef.current === null) {
     initialEntryIdsRef.current = new Set(terminalEntries.map((e) => e.id));
   }
+
+  const focusInputSafely = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  };
 
   const markTyping = () => {
     setIsTyping(true);
@@ -239,6 +263,19 @@ export function AuthenticTerminal() {
     }
   }, [tabCandidates, searchActive, searchQuery, isNearBottom]);
 
+  // Keep prompt pinned above the soft keyboard whenever keyboard opens on mobile
+  useEffect(() => {
+    if (!isKeyboardOpen) return;
+    const raf = requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+        setIsNearBottom(true);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isKeyboardOpen]);
+
   const handleScrollArea = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -252,25 +289,29 @@ export function AuthenticTerminal() {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
       setIsNearBottom(true);
     }
-    inputRef.current?.focus();
+    if (!suppressAutoFocus) {
+      focusInputSafely();
+    }
   };
 
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+    if (!suppressAutoFocus) {
+      focusInputSafely();
+    }
+  }, [suppressAutoFocus]);
 
-  // Automatically restore focus to the terminal prompt whenever a modal, nano editor, or overlay closes
+  // Automatically restore focus to the terminal prompt whenever a modal, nano editor, or overlay closes (desktop only)
   const wasBlockedRef = useRef(isBlockedByModal);
   useEffect(() => {
     const wasBlocked = wasBlockedRef.current;
     wasBlockedRef.current = isBlockedByModal;
-    if (wasBlocked && !isBlockedByModal) {
+    if (wasBlocked && !isBlockedByModal && !suppressAutoFocus) {
       const raf = requestAnimationFrame(() => {
-        inputRef.current?.focus();
+        focusInputSafely();
       });
       return () => cancelAnimationFrame(raf);
     }
-  }, [isBlockedByModal]);
+  }, [isBlockedByModal, suppressAutoFocus]);
 
   const syncCaret = () => {
     const el = inputRef.current;
@@ -283,22 +324,108 @@ export function AuthenticTerminal() {
     if (editorSession || terminalOverlay !== 'none') return;
     const selection = window.getSelection();
     if (selection && selection.toString().length > 0) return;
-    inputRef.current?.focus();
+    focusInputSafely();
   };
 
-  const acceptAutocomplete = (valueToSet: string) => {
+  const acceptAutocomplete = (valueToSet: string, shouldFocus = true) => {
     setInput(valueToSet);
     setCaret(valueToSet.length);
     setTabCandidates([]);
     requestAnimationFrame(() => {
       if (inputRef.current) {
-        inputRef.current.focus();
+        if (shouldFocus) focusInputSafely();
         inputRef.current.setSelectionRange(valueToSet.length, valueToSet.length);
       }
     });
   };
 
+  const insertAtCaret = (snippet: string) => {
+    const before = input.slice(0, caret);
+    const after = input.slice(caret);
+    const next = `${before}${snippet}${after}`;
+    const nextCaret = before.length + snippet.length;
+    setInput(next);
+    setCaret(nextCaret);
+    setHistoryIdx(null);
+    setTabCandidates([]);
+    requestAnimationFrame(() => {
+      if (inputRef.current) {
+        focusInputSafely();
+        inputRef.current.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  };
+
+  const triggerTabComplete = () => {
+    if (caret === input.length && autocomplete.ghostSuffix && autocomplete.candidates.length === 0) {
+      acceptAutocomplete(`${input}${autocomplete.ghostSuffix}`);
+      return;
+    }
+    if (autocomplete.candidates.length === 0) {
+      if (autocomplete.ghostSuffix) {
+        acceptAutocomplete(`${input}${autocomplete.ghostSuffix}`);
+      }
+      return;
+    }
+
+    if (autocomplete.candidates.length === 1) {
+      const match = autocomplete.candidates[0];
+      const suffix = match.endsWith('/') ? '' : ' ';
+      const completed = `${input.slice(0, autocomplete.replaceStart)}${match}${suffix}`;
+      acceptAutocomplete(completed);
+      return;
+    }
+
+    const lcp = findLongestCommonPrefix(autocomplete.candidates);
+    const currentFragment = input.slice(autocomplete.replaceStart);
+    if (lcp.length > currentFragment.length) {
+      const completed = `${input.slice(0, autocomplete.replaceStart)}${lcp}`;
+      acceptAutocomplete(completed);
+      setTabCandidates(autocomplete.candidates);
+    } else {
+      setTabCandidates(autocomplete.candidates);
+    }
+  };
+
+  const triggerHistoryPrev = () => {
+    if (commandHistory.length === 0) return;
+    if (historyIdx === null) {
+      setDraftBeforeHistory(input);
+      const idx = commandHistory.length - 1;
+      setHistoryIdx(idx);
+      acceptAutocomplete(commandHistory[idx]);
+    } else if (historyIdx > 0) {
+      const idx = historyIdx - 1;
+      setHistoryIdx(idx);
+      acceptAutocomplete(commandHistory[idx]);
+    }
+  };
+
+  const triggerHistoryNext = () => {
+    if (historyIdx === null) return;
+    if (historyIdx < commandHistory.length - 1) {
+      const idx = historyIdx + 1;
+      setHistoryIdx(idx);
+      acceptAutocomplete(commandHistory[idx]);
+    } else {
+      setHistoryIdx(null);
+      acceptAutocomplete(draftBeforeHistory);
+    }
+  };
+
+  const triggerInterrupt = () => {
+    interruptLine(input);
+    setInput('');
+    setCaret(0);
+    setHistoryIdx(null);
+    setTabCandidates([]);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Never intercept keys while IME composition (e.g., Chinese Pinyin / Japanese) is active
+    if (e.nativeEvent.isComposing || isComposingRef.current || e.keyCode === 229) {
+      return;
+    }
     // Handle Ctrl+R reverse-i-search mode
     if (searchActive) {
       if (e.ctrlKey && e.key.toLowerCase() === 'r') {
@@ -365,11 +492,7 @@ export function AuthenticTerminal() {
 
     if (e.ctrlKey && e.key.toLowerCase() === 'c') {
       e.preventDefault();
-      interruptLine(input);
-      setInput('');
-      setCaret(0);
-      setHistoryIdx(null);
-      setTabCandidates([]);
+      triggerInterrupt();
       return;
     }
 
@@ -438,25 +561,7 @@ export function AuthenticTerminal() {
 
     if (e.key === 'Tab') {
       e.preventDefault();
-      if (autocomplete.candidates.length === 0) return;
-
-      if (autocomplete.candidates.length === 1) {
-        const match = autocomplete.candidates[0];
-        const suffix = match.endsWith('/') ? '' : ' ';
-        const completed = `${input.slice(0, autocomplete.replaceStart)}${match}${suffix}`;
-        acceptAutocomplete(completed);
-        return;
-      }
-
-      const lcp = findLongestCommonPrefix(autocomplete.candidates);
-      const currentFragment = input.slice(autocomplete.replaceStart);
-      if (lcp.length > currentFragment.length) {
-        const completed = `${input.slice(0, autocomplete.replaceStart)}${lcp}`;
-        acceptAutocomplete(completed);
-        setTabCandidates(autocomplete.candidates);
-      } else {
-        setTabCandidates(autocomplete.candidates);
-      }
+      triggerTabComplete();
       return;
     }
 
@@ -469,31 +574,13 @@ export function AuthenticTerminal() {
 
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (commandHistory.length === 0) return;
-      if (historyIdx === null) {
-        setDraftBeforeHistory(input);
-        const idx = commandHistory.length - 1;
-        setHistoryIdx(idx);
-        acceptAutocomplete(commandHistory[idx]);
-      } else if (historyIdx > 0) {
-        const idx = historyIdx - 1;
-        setHistoryIdx(idx);
-        acceptAutocomplete(commandHistory[idx]);
-      }
+      triggerHistoryPrev();
       return;
     }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (historyIdx === null) return;
-      if (historyIdx < commandHistory.length - 1) {
-        const idx = historyIdx + 1;
-        setHistoryIdx(idx);
-        acceptAutocomplete(commandHistory[idx]);
-      } else {
-        setHistoryIdx(null);
-        acceptAutocomplete(draftBeforeHistory);
-      }
+      triggerHistoryNext();
       return;
     }
   };
@@ -518,7 +605,9 @@ export function AuthenticTerminal() {
     >
       {/* Warm Ink-Slate Terminal Header */}
       <header
-        className="h-9 px-3.5 flex items-center justify-between border-b shrink-0 select-none"
+        className={`flex items-center justify-between border-b shrink-0 select-none ${
+          isMobile ? 'h-8 px-2.5' : 'h-9 px-3.5'
+        }`}
         style={{
           backgroundColor: 'var(--term-header)',
           borderColor: 'var(--term-border)',
@@ -614,7 +703,9 @@ export function AuthenticTerminal() {
       <div
         ref={scrollRef}
         onScroll={handleScrollArea}
-        className="tty-scroll flex-1 overflow-y-auto px-4 py-3.5 font-mono-tabular text-[13px] leading-[1.68] cursor-text"
+        className={`tty-scroll flex-1 overflow-y-auto font-mono-tabular leading-[1.68] cursor-text ${
+          isMobile ? 'px-3 py-2.5 text-[13px]' : 'px-4 py-3.5 text-[13px]'
+        }`}
       >
         <div className="space-y-2.5">
           {terminalEntries.map((entry, entryIdx) => {
@@ -789,13 +880,27 @@ export function AuthenticTerminal() {
             ref={inputRef}
             data-terminal-input="true"
             type="text"
+            inputMode="text"
+            enterKeyHint="send"
             value={input}
             aria-label={t('term.inputAria')}
             autoComplete="off"
             autoCorrect="off"
-            autoCapitalize="off"
+            autoCapitalize="none"
             spellCheck={false}
-            className="absolute opacity-0 pointer-events-none w-px h-px top-0 left-0"
+            className="absolute opacity-0 pointer-events-none w-px h-px bottom-0 left-0 text-[16px]"
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              if (searchActive) return;
+              markTyping();
+              setInput(e.currentTarget.value);
+              setCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+              setHistoryIdx(null);
+              setTabCandidates([]);
+            }}
             onChange={(e) => {
               if (searchActive) return;
               markTyping();
@@ -837,57 +942,187 @@ export function AuthenticTerminal() {
         )}
       </AnimatePresence>
 
-      {/* Warm Footer Macro Strip (Git + Shell Quick Actions) */}
-      <footer
-        className="px-3 py-2 border-t flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 select-none"
-        style={{
-          backgroundColor: 'var(--term-header)',
-          borderColor: 'var(--term-border)',
-        }}
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(hasRemote
-            ? [
-                { label: 'commit', cmd: 'git commit' },
-                { label: 'fetch', cmd: 'git fetch' },
-                { label: 'pull', cmd: 'git pull' },
-                { label: 'push', cmd: 'git push' },
-                { label: 'ls', cmd: 'ls -la' },
-                { label: 'neofetch', cmd: 'neofetch' },
-                { label: 'help', cmd: 'help' },
-              ]
-            : [
-                { label: 'commit', cmd: 'git commit' },
-                { label: 'branch', cmd: 'git checkout -b ' },
-                { label: 'merge', cmd: 'git merge ' },
-                { label: 'rebase', cmd: 'git rebase ' },
-                { label: 'ls', cmd: 'ls -la' },
-                { label: 'neofetch', cmd: 'neofetch' },
-                { label: 'help', cmd: 'help' },
-              ]
-          ).map((macro) => (
+      {/* Warm Footer Macro Strip (Desktop) / Touch Accessory Bar (Mobile) */}
+      {isMobile ? (
+        <footer
+          className="px-2 py-1.5 border-t flex items-center gap-1.5 shrink-0 select-none"
+          style={{
+            backgroundColor: 'var(--term-header)',
+            borderColor: 'var(--term-border)',
+          }}
+        >
+          {/* Horizontally scrollable keybar; onPointerDown preventDefault prevents blurring input / dismissing keyboard */}
+          <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
             <button
-              key={macro.label}
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerTabComplete();
+              }}
+              className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular font-semibold border border-[#5a4e43] bg-[#2e2722] text-[#f8dc4c] active:scale-95 transition shrink-0 cursor-pointer"
+              aria-label="Tab"
+            >
+              Tab
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHistoryPrev();
+              }}
+              className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2a241f] text-[#e6dfd1] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
+              aria-label={locale === 'zh' ? '上一条命令' : 'Previous command'}
+            >
+              <AppIcon icon={ArrowUp} size={13} className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHistoryNext();
+              }}
+              className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2a241f] text-[#e6dfd1] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
+              aria-label={locale === 'zh' ? '下一条命令' : 'Next command'}
+            >
+              <AppIcon icon={ArrowDown} size={13} className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerInterrupt();
+              }}
+              className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2a241f] text-[#f28b82] active:scale-95 transition shrink-0 cursor-pointer"
+              aria-label="Ctrl+C"
+            >
+              ^C
+            </button>
+
+            <span className="w-px h-4 bg-[#473f37] shrink-0 mx-0.5" />
+
+            {(hasRemote
+              ? [
+                  { label: 'commit', cmd: 'git commit', run: true },
+                  { label: 'fetch', cmd: 'git fetch', run: true },
+                  { label: 'pull', cmd: 'git pull', run: true },
+                  { label: 'push', cmd: 'git push', run: true },
+                  { label: 'checkout', cmd: 'git checkout ', run: false },
+                ]
+              : [
+                  { label: 'commit', cmd: 'git commit', run: true },
+                  { label: 'branch', cmd: 'git checkout -b ', run: false },
+                  { label: 'merge', cmd: 'git merge ', run: false },
+                  { label: 'rebase', cmd: 'git rebase ', run: false },
+                  { label: 'cherry-pick', cmd: 'git cherry-pick ', run: false },
+                ]
+            ).map((macro) => (
+              <button
+                key={macro.label}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (macro.run) {
+                    runCommand(macro.cmd);
+                  } else {
+                    acceptAutocomplete(macro.cmd);
+                  }
+                }}
+                className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#473f37] bg-[#241f1b] text-[#d5cdc0] active:border-[#df6b3c] active:text-[#f8dc4c] active:scale-95 transition shrink-0 cursor-pointer"
+              >
+                {macro.label}
+              </button>
+            ))}
+
+            <span className="w-px h-4 bg-[#473f37] shrink-0 mx-0.5" />
+
+            {['^', '~', '-', '/'].map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  insertAtCaret(sym);
+                }}
+                className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular font-bold border border-[#473f37] bg-[#241f1b] text-[#9ec5eb] active:border-[#df6b3c] active:scale-95 transition shrink-0 cursor-pointer"
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+
+          {(isKeyboardOpen || isFocused) && (
+            <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (macro.cmd.endsWith(' ')) {
-                  acceptAutocomplete(macro.cmd);
-                } else {
-                  runCommand(macro.cmd);
-                  inputRef.current?.focus();
-                }
+                inputRef.current?.blur();
               }}
-              className="px-1.5 py-0.5 rounded-[3px] text-xs font-mono-tabular border border-[#473f37] bg-[#241f1b] text-[#d5cdc0] hover:text-[#f8dc4c] hover:border-[#df6b3c] active:scale-95 transition cursor-pointer shrink-0"
+              className="px-2 py-1 rounded-[3px] text-xs font-mono-tabular border border-[#52463c] bg-[#2e2722] text-[#d5cdc0] active:scale-95 transition shrink-0 cursor-pointer flex items-center"
+              title={locale === 'zh' ? '收起键盘' : 'Hide keyboard'}
+              aria-label={locale === 'zh' ? '收起键盘' : 'Hide keyboard'}
             >
-              {macro.label}
+              <AppIcon icon={KeyboardOff} size={14} className="size-3.5" />
             </button>
-          ))}
-        </div>
-        <span className="hidden @[480px]:inline font-mono-tabular text-xs text-[#8e8579] shrink-0">
-          {t('term.footerHint')}
-        </span>
-      </footer>
+          )}
+        </footer>
+      ) : (
+        <footer
+          className="px-3 py-2 border-t flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 select-none"
+          style={{
+            backgroundColor: 'var(--term-header)',
+            borderColor: 'var(--term-border)',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(hasRemote
+              ? [
+                  { label: 'commit', cmd: 'git commit' },
+                  { label: 'fetch', cmd: 'git fetch' },
+                  { label: 'pull', cmd: 'git pull' },
+                  { label: 'push', cmd: 'git push' },
+                  { label: 'ls', cmd: 'ls -la' },
+                  { label: 'neofetch', cmd: 'neofetch' },
+                  { label: 'help', cmd: 'help' },
+                ]
+              : [
+                  { label: 'commit', cmd: 'git commit' },
+                  { label: 'branch', cmd: 'git checkout -b ' },
+                  { label: 'merge', cmd: 'git merge ' },
+                  { label: 'rebase', cmd: 'git rebase ' },
+                  { label: 'ls', cmd: 'ls -la' },
+                  { label: 'neofetch', cmd: 'neofetch' },
+                  { label: 'help', cmd: 'help' },
+                ]
+            ).map((macro) => (
+              <button
+                key={macro.label}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (macro.cmd.endsWith(' ')) {
+                    acceptAutocomplete(macro.cmd);
+                  } else {
+                    runCommand(macro.cmd);
+                    focusInputSafely();
+                  }
+                }}
+                className="px-1.5 py-0.5 rounded-[3px] text-xs font-mono-tabular border border-[#473f37] bg-[#241f1b] text-[#d5cdc0] hover:text-[#f8dc4c] hover:border-[#df6b3c] active:scale-95 transition cursor-pointer shrink-0"
+              >
+                {macro.label}
+              </button>
+            ))}
+          </div>
+          <span className="hidden @[480px]:inline font-mono-tabular text-xs text-[#8e8579] shrink-0">
+            {t('term.footerHint')}
+          </span>
+        </footer>
+      )}
 
       {/* Interactive Inline Overlays: nano editor, Matrix rain, SL locomotive */}
       <AnimatePresence>
