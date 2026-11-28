@@ -104,7 +104,8 @@ export function LevelIntroModal() {
         tabIndex={-1}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          (e.currentTarget as HTMLElement).focus();
+          const target = e.currentTarget as HTMLElement;
+          requestAnimationFrame(() => target.focus({ preventScroll: true }));
         }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();

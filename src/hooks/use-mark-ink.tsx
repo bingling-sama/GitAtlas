@@ -218,40 +218,51 @@ export function useMarkInk<P extends LineParams>(o: UseMarkInkOptions<P>): UseMa
   const measureRef = React.useCallback(
     (el: HTMLElement | null) => {
       if (!el) return
+      let disposed = false
+      const stops: Array<() => void> = []
       const update = () => {
+        if (disposed) return
         const next = measure(el, originEl.current)
         React.startTransition(() => {
           setMeasured((prev) => (sameMeasure(prev, next) ? prev : next ?? prev))
         })
       }
-      if (typeof ResizeObserver === "undefined") {
-        update()
-      }
-      const d = detectDir(el)
-      if (d) setHostDir(d)
       if (!hasProvider) {
         void import("@/lib/ink/react/defs").then((m) => m.ensureInkDefs())
       }
-      const stops: Array<() => void> = []
-      if (typeof ResizeObserver !== "undefined") {
-        const ro = new ResizeObserver(update)
-        ro.observe(el)
-        const parent = boxParent(el)
-        if (parent !== el) ro.observe(parent)
-        stops.push(() => ro.disconnect())
+      const setup = () => {
+        if (disposed) return
+        const d = detectDir(el)
+        if (d) setHostDir(d)
+        if (typeof ResizeObserver !== "undefined") {
+          const ro = new ResizeObserver(update)
+          ro.observe(el)
+          const parent = boxParent(el)
+          if (parent !== el) ro.observe(parent)
+          stops.push(() => ro.disconnect())
+        } else {
+          update()
+        }
+        if (typeof MutationObserver !== "undefined") {
+          const mo = new MutationObserver(update)
+          mo.observe(el, { childList: true, characterData: true, subtree: true })
+          stops.push(() => mo.disconnect())
+        }
+        const fonts = typeof document !== "undefined" ? document.fonts : undefined
+        if (fonts) {
+          fonts.addEventListener?.("loadingdone", update)
+          void fonts.ready?.then(update)
+          stops.push(() => fonts.removeEventListener?.("loadingdone", update))
+        }
       }
-      if (typeof MutationObserver !== "undefined") {
-        const mo = new MutationObserver(update)
-        mo.observe(el, { childList: true, characterData: true, subtree: true })
-        stops.push(() => mo.disconnect())
-      }
-      const fonts = typeof document !== "undefined" ? document.fonts : undefined
-      if (fonts) {
-        fonts.addEventListener?.("loadingdone", update)
-        void fonts.ready?.then(update)
-        stops.push(() => fonts.removeEventListener?.("loadingdone", update))
+      if (typeof requestAnimationFrame !== "undefined") {
+        const rafId = requestAnimationFrame(setup)
+        stops.push(() => cancelAnimationFrame(rafId))
+      } else {
+        setup()
       }
       return () => {
+        disposed = true
         for (const s of stops) s()
       }
     },
