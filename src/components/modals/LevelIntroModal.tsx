@@ -170,6 +170,15 @@ export function LevelIntroModal() {
                   </div>
                 )}
 
+                {slide.realGitNote && (
+                  <div className="rounded-[3px] border border-ink-you/30 bg-sticky-blue/50 px-3.5 py-2.5 text-xs leading-relaxed text-ink">
+                    <span className="font-mono-tabular font-bold text-ink-you mr-1.5">
+                      {t('intro.realGit')}
+                    </span>
+                    {slide.realGitNote}
+                  </div>
+                )}
+
                 {slide.note && (
                   <div className="rounded-[3px] border border-ink/25 bg-sticky-yellow/60 px-3.5 py-2.5 text-xs leading-relaxed text-ink">
                     <span className="font-mono-tabular font-bold text-orange-text mr-1.5">

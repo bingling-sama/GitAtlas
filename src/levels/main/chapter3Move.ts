@@ -37,6 +37,8 @@ export const chapter3Move: ChapterDefinition = {
           title: '只拿你想要的那几个提交',
           body: 'git cherry-pick 可以把任意分支上的一个或多个提交按顺序复制到当前 HEAD 下方，非常适合把分散的修复挑出来合入主干。',
           commandExample: 'git cherry-pick C3 C5 C7',
+          realGitNote:
+            '真实使用中参数是提交哈希（如 git cherry-pick a1b2c3d f4e5d6c），也支持区间写法 A..B。若复制某个提交时与当前分支代码冲突，Git 会暂停，解决冲突并 git add 后执行 git cherry-pick --continue（或 --abort 取消）。',
           note: '本关目标：把 C3、C5、C7 三个提交按顺序复制到 main 分支上。',
         },
       ],
@@ -80,6 +82,8 @@ export const chapter3Move: ChapterDefinition = {
           title: '交互式变基的威力',
           body: '在整理提交准备提 PR 时，经常需要删掉临时调试提交并调整提交顺序。执行 git rebase -i HEAD~4 会弹出可视化编辑器让你直观勾选与排序。',
           commandExample: 'git rebase -i HEAD~4',
+          realGitNote:
+            '本工作台用可视化弹窗且“上新下旧”与画布对齐，仅演示 pick / drop。真实 Git 执行 rebase -i 会在终端编辑器（Vim/Nano/VS Code）打开纯文本待办清单，列表顺序恰好相反（上旧下新，自上而下重放），且还支持 squash/fixup（合并提交）、reword（改说明）、edit（暂停修改文件）等指令。',
           note: '本关目标：基于 C1 进行交互式变基，丢弃 C3，并按 C2 -> C5 -> C4 的顺序重新排列提交。',
         },
       ],

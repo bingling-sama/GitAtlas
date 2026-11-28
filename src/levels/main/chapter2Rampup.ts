@@ -29,6 +29,8 @@ export const chapter2Rampup: ChapterDefinition = {
           title: 'HEAD 的本质',
           body: '通常 HEAD 附着在某个分支名上（例如 HEAD -> bugFix）。但你也可以直接检出某个提交哈希，让 HEAD 脱离分支、直接指向该提交。',
           commandExample: 'git checkout C4',
+          realGitNote:
+            '真实 Git 中需输入提交哈希前缀（通常 4–7 位，如 git checkout a1b2c3d，现代写法为 git switch --detach a1b2c3d）。在分离 HEAD 状态下产生的新提交若未建分支保存（git switch -c <新分支>），切走后会成为悬空提交，最终会被 Git 垃圾回收。',
         },
         {
           title: '观察终端提示符的变化',
@@ -61,6 +63,8 @@ export const chapter2Rampup: ChapterDefinition = {
           title: '告别繁琐的提交哈希',
           body: '在真实 Git 仓库里哈希长达 40 位。使用相对引用操作符 ^ 可以向上移动一个父提交：bugFix^ 表示 bugFix 的父节点，main^^ 表示往上两代。',
           commandExample: 'git checkout bugFix^',
+          realGitNote:
+            '在真实终端中，Windows CMD 会把 ^ 当作转义符（需写 bugFix^^ 或加引号 "bugFix^"），部分 zsh 配置也会把 ^ 当通配符；日常回溯第一父提交时，用 bugFix~1 或加引号更稳妥。',
           note: '本关目标：把 HEAD 移动到 bugFix 的上一个父提交（C3）。',
         },
       ],
@@ -107,6 +111,8 @@ export const chapter2Rampup: ChapterDefinition = {
           title: '强制移动分支：git branch -f',
           body: '你可以直接把任意分支的指针强行挪到指定提交上，非常适合整理分支位置。',
           commandExample: 'git branch -f main HEAD',
+          realGitNote:
+            '在真实 Git 中，git branch -f 不能移动当前正检出（HEAD 所在）的分支（会报错拒绝），必须先切到其他分支或分离 HEAD 后再执行；若要移动当前所在分支，应使用 git reset。',
           note: '本关目标：把 main 移到 C6、bugFix 移到根提交 C0，并让 HEAD 停在 C1。',
         },
       ],
@@ -154,6 +160,8 @@ export const chapter2Rampup: ChapterDefinition = {
           title: 'Revert：安全撤销公开提交',
           body: '如果提交已经推送到远程（如 pushed 分支），不能抹除历史，应该用 git revert 新增一个反向抵消提交，把撤销动作也分享给大家。',
           commandExample: 'git revert HEAD',
+          realGitNote:
+            '真实 Git 中，不带参数的 git reset HEAD~1 默认是 --mixed 模式：回退分支指针并清空暂存区，但改动的代码仍会留在工作区（如需连代码一起丢弃才用 --hard）。而 git revert 会打开编辑器确认提交说明（加 --no-edit 可跳过），且新提交拥有独立哈希而非 C3\'。',
           note: '本关目标：撤销 local 和 pushed 上各自的最近一次提交——local 用 reset，pushed 用 revert。',
         },
       ],

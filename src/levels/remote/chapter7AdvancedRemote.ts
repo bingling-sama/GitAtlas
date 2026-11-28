@@ -136,6 +136,8 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
           title: '任意分支都可以追踪 o/main',
           body: 'main 并不是唯一能推送到远程 origin/main 的分支！使用 git checkout -b side o/main（或 git branch -u o/main side），就可以让名为 side 的本地分支直接追踪 o/main。',
           commandExample: 'git checkout -b side o/main',
+          realGitNote:
+            '真实 Git（2.0+）默认 push.default = simple：当本地分支名（side）与上游远程分支名（origin/main）不一致时，直接运行裸 git push 会报错拒绝！现实中需显式执行 git push origin HEAD:main（或修改配置 push.default = upstream），且远程分支名写作 origin/main。',
           note: '本关目标：创建追踪 o/main 的 side 分支，提交一次，变基同步远程更新后直接 git push 到 origin/main！',
         },
       ],
@@ -212,6 +214,8 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
           title: '冒号语法：<source>:<destination>',
           body: '当本地源位置与远程目标分支名不一致时，用冒号连接两者：git push origin main^:foo 表示把本地 main^（即 C2）推送到远程的 foo 分支！',
           commandExample: 'git push origin main^:foo',
+          realGitNote:
+            '在真实 Git 中，如果远程分支 foo 已经存在，git push origin main^:foo 可以直接工作；但如果远程尚未创建 foo，且左侧不是本地分支名而是提交哈希或相对引用（如 main^），必须写全路径 refs/heads/foo（即 git push origin main^:refs/heads/foo），否则 Git 无法判断目标类型。',
           note: '本关目标：把本地的 main^ 推到远程的 foo，再把本地的 foo 推到远程的 main！',
         },
       ],
@@ -251,6 +255,8 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
           title: 'Fetch 的冒号方向与 Push 刚好相反',
           body: '对于 git fetch origin <source>:<destination>，source 是远程仓库里的位置，destination 是你本地仓库里的分支名！',
           commandExample: 'git fetch origin main^:foo',
+          realGitNote:
+            '这里为了演示 refspec 方向，允许在 fetch 源位置写 main^。但在真实 Git 协议中，git fetch 的 <source> 必须是远程实际存在的分支或标签名（如 git fetch origin main:foo），不支持 main^ 这种相对引用；而且目标 <destination> 不能是当前正检出的分支。',
           note: '本关目标：把远程的 main^（C2）拉取到本地的 foo 分支，把远程的 foo（C4）拉取到本地的 main 分支！',
         },
       ],
@@ -287,6 +293,8 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
           title: 'Git 最奇特的两个黑魔法',
           body: '1. git push origin :foo — 推送「空」到远程 foo，等价于彻底删除远程分支 foo！\n2. git fetch origin :bar — 拉取「空」到本地 bar，会在当前位置凭空创建一个名为 bar 的新本地分支。',
           commandExample: 'git push origin :foo',
+          realGitNote:
+            '这两条命令在真实 Git 中都有效，但属于较老的 refspec 写法：现代实战中删除远程分支更推荐使用语义清晰的 git push origin --delete foo（或 -d），而创建本地分支直接用 git branch bar 即可。',
           note: '本关目标：删除远程仓库上的 foo 分支，并在本地创建名为 bar 的分支！',
         },
       ],
@@ -326,6 +334,8 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
           title: 'Pull 参数的本质依然是 Fetch + Merge',
           body: 'git pull origin bar:foo 做的事情完全等价于：\n1. 先执行 git fetch origin bar:foo（把远程 bar 拉到本地 foo）\n2. 再把本地 foo 合并到当前 HEAD 所在的分支上！',
           commandExample: 'git pull origin bar:foo',
+          realGitNote:
+            '真实开发中很少直接写带冒号的 git pull origin bar:foo（因为会顺带改写另一个本地分支 foo，容易产生意外副作用）；更稳妥的日常写法是先 git fetch origin，再显式 git merge origin/bar。',
           note: '本关目标：依次执行 git pull origin bar:foo 与 git pull origin main:side，观察拉取与合并如何一步到位！',
         },
       ],

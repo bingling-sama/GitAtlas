@@ -43,6 +43,16 @@ describe('i18n Completeness & Bilingual Audit', () => {
       expect(enLevel.title.length).toBeGreaterThan(0);
       expect(enLevel.subtitle.length).toBeGreaterThan(0);
       expect(enLevel.introSlides.length).toBeGreaterThan(0);
+      expect(enLevel.introSlides.length, `Slide count mismatch for ${level.id}`).toBe(
+        level.introSlides.length
+      );
+      level.introSlides.forEach((zhSlide, idx) => {
+        const enSlide = enLevel.introSlides[idx];
+        expect(
+          Boolean(enSlide.realGitNote),
+          `realGitNote parity mismatch for ${level.id} slide ${idx}`
+        ).toBe(Boolean(zhSlide.realGitNote));
+      });
       expect(enLevel.hints.length).toBeGreaterThan(0);
     }
   });

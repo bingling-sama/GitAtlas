@@ -88,6 +88,8 @@ export const chapter4Mixed: ChapterDefinition = {
           title: '如何修改倒数第二个提交？',
           body: '设计师要求你微调 C2 的图片尺寸，但你已经在后面提交了 C3。经典招式是：先用 rebase -i 把 C2 换到顶端 -> 用 git commit --amend 修正它 -> 再用 rebase -i 换回原顺序，最后把 main 推到最新！',
           commandExample: 'git commit --amend',
+          realGitNote:
+            '真实 Git 中不需要来回重排两次！只需一次 git rebase -i HEAD~2，把 C2 前的 pick 改为 edit（或 e），Git 会在 C2 处暂停；你修改文件并 git add 后执行 git commit --amend，再 git rebase --continue 即可。此外真实 commit --amend 不带 -m 会打开编辑器（加 --no-edit 保留原说明）。',
           note: '目标结构：main 与 caption 都指向按 C2 -> C3 顺序重放且 C2 经过修正后的历史。',
         },
       ],
@@ -129,6 +131,8 @@ export const chapter4Mixed: ChapterDefinition = {
           title: '换个思路更简洁',
           body: '上一关用了两次交互式变基。其实直接切到 main，先 cherry-pick C2，执行 git commit --amend，再 cherry-pick C3，思路极其直观！',
           commandExample: 'git cherry-pick C2',
+          realGitNote:
+            '真实开发中使用 git commit --amend 修正内容前，需先修改文件并 git add 暂存；如果只改提交说明，可直接 git commit --amend -m "新说明"。',
           note: '本关目标：让 main 分支包含修正后的 C2 以及随后的 C3（不强制要求移动 caption）。',
         },
       ],
@@ -167,6 +171,8 @@ export const chapter4Mixed: ChapterDefinition = {
           title: '分支会移动，标签永远静止',
           body: 'Git Tag 就像钉在提交树上的永久里程碑（如 v1.0），不会随着后续提交移动。打完标签后还可以直接 git checkout v1 定位过去。',
           commandExample: 'git tag v1 C2',
+          realGitNote:
+            '这里创建的是轻量标签（lightweight tag）。真实项目发版通常推荐使用附注标签 git tag -a v1.0 -m "发布说明"（记录作者、日期与说明）；并且 git push 默认不会推送标签，需显式运行 git push origin v1.0 或 git push --tags。',
           note: '本关目标：在 C1 上创建标签 v0，在 C2 上创建标签 v1，然后检出 v1。',
         },
       ],
@@ -200,8 +206,10 @@ export const chapter4Mixed: ChapterDefinition = {
       introSlides: [
         {
           title: '你在提交树的哪里？',
-          body: 'git describe <ref> 会顺着历史向上寻找最近的标签，输出格式为 <标签>_<相距提交数>_g<哈希>，例如 v1_2_gC4，常用于自动化版本号生成。',
+          body: 'git describe <ref> 会顺着历史向上寻找最近的标签，输出格式为 <标签>-<相距提交数>-g<哈希>，例如 v1-2-gC4，常用于自动化版本号生成。',
           commandExample: 'git describe bugFix',
+          realGitNote:
+            '真实 Git 中，git describe 默认只识别附注标签（git tag -a）；如果仓库里只有轻量标签（git tag v1），必须加上 --tags 参数（即 git describe --tags），否则会报错找不到标签。',
           note: '本关目标：在终端运行一次 git describe 体验它的输出，然后执行一次 git commit 即可通关！',
         },
       ],

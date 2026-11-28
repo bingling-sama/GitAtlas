@@ -24,6 +24,8 @@ export interface IntroSlide {
   body: string;
   commandExample?: string;
   note?: string;
+  /** Highlights where GitAtlas simulation differs from real-world Git and how real Git behaves */
+  realGitNote?: string;
 }
 
 export interface LevelDefinition {

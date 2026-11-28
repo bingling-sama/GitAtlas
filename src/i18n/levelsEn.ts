@@ -65,6 +65,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'What is a Commit?',
         body: 'A commit captures a lightweight snapshot of your project. Running git commit creates a new node above HEAD and advances your active branch.',
         commandExample: 'git commit',
+        realGitNote:
+          'To focus on graph topology, this sandbox allows bare git commit without file edits and uses short IDs like C1/C2. In real Git, you must edit files and stage them with git add <file> first (empty commits are rejected), pass -m "message" (or Git opens your text editor), and commit IDs are 40-char SHA hashes (e.g. a1b2c3d...). Chapter 9 covers the full working-tree and staging workflow.',
         note: 'Objective: Run git commit twice to advance main to C3.',
       },
     ],
@@ -102,6 +104,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Joining Diverged Work with Merge',
         body: 'When main and bugFix each gain separate commits, git merge creates a special commit with two parents that ties both histories back together.',
         commandExample: 'git merge bugFix',
+        realGitNote:
+          'Because no files were modified here, the merge succeeds automatically. In real projects, creating a merge commit usually opens your editor to confirm the merge message, and if both branches changed the same lines of a file, Git pauses for manual conflict resolution (practiced in Chapter 9).',
       },
       {
         title: 'Your Mission',
@@ -123,6 +127,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Linear History with Rebase',
         body: 'Instead of creating a merge diamond, git rebase copies a sequence of commits and replays them neatly on top of another branch, keeping history straight.',
         commandExample: 'git rebase main',
+        realGitNote:
+          "The canvas labels replayed commits as C2' to show lineage, but real Git assigns brand-new SHA hashes. If a replayed commit hits file conflicts, Git pauses so you can fix them, run git add, and continue with git rebase --continue (or --abort). Never rebase commits already pushed to a shared branch.",
       },
       {
         title: 'Your Mission',
@@ -146,6 +152,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'How HEAD Works',
         body: 'Normally HEAD attaches to a branch name (HEAD -> bugFix). Checking out a commit directly detaches HEAD so it points straight to that commit.',
         commandExample: 'git checkout C4',
+        realGitNote:
+          'In real Git, you pass a commit hash prefix (typically 4–7 chars, e.g. git checkout a1b2c3d, or modern git switch --detach a1b2c3d). Any commits made while detached will become unreachable and eventually garbage-collected if you switch away without creating a branch (git switch -c <name>).',
       },
       {
         title: 'Watch the Terminal Prompt',
@@ -165,6 +173,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Navigating Relative to Branches',
         body: 'In real repos hashes are 40 characters long. Use the caret operator ^ to step up one parent: bugFix^ means the parent of bugFix, and main^^ steps up twice.',
         commandExample: 'git checkout bugFix^',
+        realGitNote:
+          'In real terminals, Windows CMD treats ^ as an escape character (requiring bugFix^^ or "bugFix^"), and some zsh setups treat ^ as a glob operator. Quoting "bugFix^" or using bugFix~1 for first-parent steps is safer.',
         note: 'Objective: Move HEAD to the parent of bugFix (C3).',
       },
     ],
@@ -183,6 +193,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Force-Moving Branches: git branch -f',
         body: 'You can reassign any branch pointer directly to another commit using the -f flag.',
         commandExample: 'git branch -f main HEAD',
+        realGitNote:
+          'In real Git, git branch -f refuses to move the currently checked-out branch—you must switch away (or detach HEAD) first, or use git reset to move the active branch.',
         note: 'Objective: Move main to C6, bugFix to C0, and detach HEAD at C1.',
       },
     ],
@@ -205,6 +217,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Revert: Safely Undoing Shared History',
         body: 'Once commits are pushed to teammates (like the pushed branch), use git revert to create a new commit that reverses the changes without erasing history.',
         commandExample: 'git revert HEAD',
+        realGitNote:
+          "In real Git, bare git reset HEAD~1 defaults to --mixed: it moves the branch back and unstages changes while keeping file edits in your working tree (use --hard to discard edits too). Meanwhile, git revert opens your editor to confirm the commit message (pass --no-edit to skip) and creates a new SHA hash rather than C3'.",
         note: 'Objective: Undo the latest commit on both local (using reset) and pushed (using revert).',
       },
     ],
@@ -223,6 +237,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Take Only the Commits You Want',
         body: 'git cherry-pick copies one or more commits from any branch directly onto your current HEAD in exact order—ideal for pulling targeted fixes.',
         commandExample: 'git cherry-pick C3 C5 C7',
+        realGitNote:
+          'In real repos, you pass commit hashes (e.g. git cherry-pick a1b2c3d f4e5d6c) or ranges like A..B. If a picked commit conflicts with the current branch, Git pauses for you to fix conflicts, git add, and run git cherry-pick --continue (or --abort).',
         note: 'Objective: Copy C3, C5, and C7 onto main in that order.',
       },
     ],
@@ -239,6 +255,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Polish Your History Visually',
         body: 'Before opening a PR, you often want to drop temporary debug commits and tidy commit order. Running git rebase -i HEAD~4 opens our visual rebase checklist.',
         commandExample: 'git rebase -i HEAD~4',
+        realGitNote:
+          'Our visual dialog displays newest commits on top (matching the DAG) with pick/drop only. In real Git, rebase -i opens a plain-text todo list in your editor (Vim/Nano/VS Code) in reverse order (oldest at top, replayed top-to-bottom), and also supports squash/fixup (combine commits), reword (edit message), and edit (pause to amend files).',
         note: 'Objective: Interactive rebase onto C1—drop C3 and reorder the remaining commits as C2 -> C5 -> C4.',
       },
     ],
@@ -273,6 +291,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Editing the Second-to-Last Commit',
         body: 'You need to tweak C2 even though C3 is already stacked on top. Classic move: use rebase -i to bring C2 to the tip, run git commit --amend, reorder them back, then advance main!',
         commandExample: 'git commit --amend',
+        realGitNote:
+          'In real Git you do NOT need to reorder commits twice! Run git rebase -i HEAD~2 once, change pick to edit (or e) on C2, let Git pause there, edit files + git add + git commit --amend, then run git rebase --continue. Also, real commit --amend without -m opens your editor (use --no-edit to keep the message).',
         note: 'Objective: Amend C2 while keeping C2 -> C3 order on caption and advancing main to match.',
       },
     ],
@@ -291,6 +311,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Simpler Workflow with Cherry-pick',
         body: 'Instead of juggling two interactive rebases, switch to main, cherry-pick C2, amend it right there, and cherry-pick C3 on top!',
         commandExample: 'git cherry-pick C2',
+        realGitNote:
+          'In real usage, edit and git add your changes before running git commit --amend; if you only want to update the commit message, run git commit --amend -m "new message".',
         note: 'Objective: Build the amended C2 followed by C3 directly on main.',
       },
     ],
@@ -307,6 +329,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Branches Move, Tags Stay Put',
         body: 'A Git tag permanently anchors a release name (like v1) to a commit. You can also check out any tag directly to inspect that version.',
         commandExample: 'git tag v1 C2',
+        realGitNote:
+          'This creates a lightweight tag. For official releases, teams prefer annotated tags (git tag -a v1.0 -m "Release notes") that store author, date, and message. Also, git push does not push tags by default—run git push origin v1.0 or git push --tags.',
         note: 'Objective: Tag C1 as v0, tag C2 as v1, and check out v1.',
       },
     ],
@@ -321,8 +345,10 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
     introSlides: [
       {
         title: 'Where Am I Relative to Releases?',
-        body: 'git describe <ref> walks backward to the closest tag and outputs <tag>_<numCommits>_g<hash> (e.g. v1_2_gC4)—great for automated build versions.',
+        body: 'git describe <ref> walks backward to the closest tag and outputs <tag>-<numCommits>-g<hash> (e.g. v1-2-gC4)—great for automated build versions.',
         commandExample: 'git describe bugFix',
+        realGitNote:
+          'In real Git, git describe only matches annotated tags (git tag -a) by default; if your repo only has lightweight tags (git tag v1), you must pass git describe --tags or it will fail.',
         note: 'Objective: Try running git describe in the terminal, then make one git commit to finish!',
       },
     ],
@@ -393,6 +419,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Welcome to Dual-Sheet Remote Mode',
         body: 'Remote levels unfold a second graph sheet on the right representing origin. Running git clone links local and origin and creates the remote tracking branch o/main.',
         commandExample: 'git clone',
+        realGitNote:
+          'In real Git, git clone requires a repository URL (e.g. git clone https://github.com/user/repo.git or an SSH URL) and creates a new local directory. Also, remote tracking branches are named origin/main—GitAtlas shortens origin/ to o/ to keep the graph compact.',
         note: 'Objective: Run git clone and watch the remote origin sheet appear!',
       },
     ],
@@ -410,6 +438,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Why You Cannot Commit Directly on o/main',
         body: 'Checking out o/main puts you in detached HEAD mode because remote tracking branches only advance when talking to origin via fetch, pull, or push.',
         commandExample: 'git checkout o/main',
+        realGitNote:
+          'In real Git, write origin/main (not o/main). In daily work you rarely commit in detached HEAD—instead, create a local tracking branch first: git switch -c feat origin/feat.',
         note: 'Objective: Make a commit on main, then check out o/main and make another commit.',
       },
     ],
@@ -426,6 +456,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Syncing Remote State Safely',
         body: 'Teammates pushed C2 and C3 to origin. git fetch downloads those commits to your local repo and advances o/main—without modifying your local main branch.',
         commandExample: 'git fetch',
+        realGitNote:
+          'In real Git, git fetch updates origin/* refs. If branches are deleted on the remote server, bare git fetch leaves stale origin/<branch> refs locally unless you run git fetch --prune (or -p).',
         note: 'Objective: Run git fetch to pull down remote history and update o/main.',
       },
     ],
@@ -439,6 +471,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Fetch + Merge = Pull',
         body: 'Fetching and merging o/main is so common that Git provides git pull as a single-command shorthand.',
         commandExample: 'git pull',
+        realGitNote:
+          'In real Git 2.27+, when local and remote branches have diverged and no default strategy is configured, bare git pull prompts you to choose one (git pull --no-rebase, git pull --rebase, or configure git config pull.rebase).',
         note: 'Objective: Use git pull to download C2 and C3 and advance local main.',
       },
     ],
@@ -452,6 +486,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Simulating Teammates Locally',
         body: 'Our sandbox command git fakeTeamwork [branch] [count] lets you simulate teammates pushing new commits onto origin.',
         commandExample: 'git fakeTeamwork 2',
+        realGitNote:
+          'git fakeTeamwork is a sandbox-only teaching command and does NOT exist in real Git! In real projects, remote commits come from teammates running git push or merging Pull Requests on GitHub/GitLab.',
         note: 'Objective: 1. git clone; 2. git fakeTeamwork 2; 3. git commit locally; 4. git pull to merge.',
       },
     ],
@@ -465,6 +501,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Uploading Work to Origin',
         body: 'git push uploads your new commits to origin, advancing both origin/main and your local mirror o/main.',
         commandExample: 'git push',
+        realGitNote:
+          'In real Git, the first time you push a newly created local branch with no upstream set, bare git push is rejected—run git push -u origin <branch> to set upstream tracking (or enable push.autoSetupRemote = true). Real pushes also require SSH key or HTTPS token auth.',
         note: 'Objective: Make two commits on main, then git push them to origin.',
       },
     ],
@@ -482,6 +520,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Rebase onto Latest Remote, Then Push',
         body: 'Run git pull --rebase (fetch + rebase o/main) to replay C2 cleanly on top of C3, then push!',
         commandExample: 'git pull --rebase && git push',
+        realGitNote:
+          'In real teamwork, if your commits touch the same lines as your teammate’s, git pull --rebase pauses for conflict resolution: fix conflicts, run git add and git rebase --continue, then git push.',
         note: 'Objective: Rebase your local commit onto origin/main and push.',
       },
     ],
@@ -498,6 +538,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Real-World Rule: Protected Main',
         body: 'Notice the lock icon on origin/main—direct pushes are blocked by branch protection! You accidentally committed C2 on local main. How do you recover cleanly?',
         commandExample: 'git checkout -b feature',
+        realGitNote:
+          'In real Git the remote tracking branch is origin/main. When pushing a new feature branch for the first time, use git push -u origin feature to set tracking, then open a Pull Request / Merge Request on GitHub or GitLab to merge into protected main.',
         note: 'Objective: 1. Create a feature branch at C2; 2. Reset local main back to o/main; 3. Push feature to origin.',
       },
     ],
@@ -550,6 +592,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Any Branch Can Track o/main',
         body: 'main is not the only branch allowed to push to origin/main! Using git checkout -b side o/main (or git branch -u o/main side) binds side directly to o/main.',
         commandExample: 'git checkout -b side o/main',
+        realGitNote:
+          'In real Git (2.0+), push.default defaults to simple: when your local branch (side) tracks a differently named remote branch (origin/main), bare git push will FAIL! You must run git push origin HEAD:main (or set push.default = upstream), and use origin/main instead of o/main.',
         note: 'Objective: Create side tracking o/main, commit once, pull --rebase, and push directly to origin/main!',
       },
     ],
@@ -580,6 +624,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Colon Refspec: <source>:<destination>',
         body: 'When source and destination names differ, connect them with a colon: git push origin main^:foo pushes local main^ (C2) to origin/foo!',
         commandExample: 'git push origin main^:foo',
+        realGitNote:
+          'In real Git, git push origin main^:foo works when foo already exists on origin. If foo does not exist yet and the source is a commit/relative ref (like main^) rather than a branch name, you must spell out refs/heads/foo (git push origin main^:refs/heads/foo) so Git knows to create a branch.',
         note: 'Objective: Push local main^ to origin/foo, and push local foo to origin/main.',
       },
     ],
@@ -596,6 +642,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Opposite Direction from Push',
         body: 'In git fetch origin <source>:<destination>, source lives on origin while destination is a branch in your local repository!',
         commandExample: 'git fetch origin main^:foo',
+        realGitNote:
+          'To illustrate refspec direction, this simulator allows main^ as the fetch source. In real Git, the transfer protocol only accepts actual remote branch/tag names as <source> (e.g. git fetch origin main:foo, not main^), and refuses to update <destination> if it is your currently checked-out branch.',
         note: 'Objective: Fetch remote main^ into local foo, and fetch remote foo into local main.',
       },
     ],
@@ -612,6 +660,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Two Quirky Git Refspec Tricks',
         body: '1. git push origin :foo — pushes "nothing" to origin/foo, deleting the remote branch!\n2. git fetch origin :bar — fetches "nothing" into local bar, creating a new local branch at HEAD.',
         commandExample: 'git push origin :foo',
+        realGitNote:
+          'Both commands work in real Git, but they are legacy refspec idioms: in modern practice, delete remote branches with the clearer git push origin --delete foo (or -d), and create local branches with git branch bar.',
         note: 'Objective: Delete remote branch foo on origin and create local branch bar!',
       },
     ],
@@ -628,6 +678,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Pull Arguments = Fetch + Merge',
         body: 'git pull origin bar:foo simply runs:\n1. git fetch origin bar:foo (pulling remote bar into local foo)\n2. git merge foo into your currently checked-out branch!',
         commandExample: 'git pull origin bar:foo',
+        realGitNote:
+          'In real-world repos, colon refspecs with git pull are rarely used because they silently update another local branch (foo); running git fetch origin followed by git merge origin/bar is much more explicit and predictable.',
         note: 'Objective: Run git pull origin bar:foo followed by git pull origin main:side!',
       },
     ],
@@ -646,6 +698,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Clearer Intent Than checkout',
         body: 'Introduced in Git 2.23, git switch focuses strictly on branches (git switch -c <name> replaces git checkout -b <name>), preventing accidental detached-HEAD confusion.',
         commandExample: 'git switch -c feat',
+        realGitNote:
+          'In real Git, git branch -d is a safe delete that refuses if the branch has unmerged commits—only uppercase -D force-deletes unmerged branches (this simulator treats -d and -D identically).',
         note: 'Objective: Create feat with git switch -c feat, commit once, switch back to main, merge feat, and delete feat with git branch -d feat.',
       },
     ],
@@ -663,6 +717,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'A Classic Everyday Mishap',
         body: 'You forgot to branch and made C2 and C3 straight on main! Do not delete your work—create feat/auth right here to keep those commits, reset main back to C1, and switch to feat/auth.',
         commandExample: 'git branch feat/auth && git reset HEAD~2',
+        realGitNote:
+          'In real Git, bare git reset HEAD~2 (--mixed) leaves changes in your working tree; once feat/auth anchors C3 and your working tree is clean, use git reset --hard HEAD~2 to reset main cleanly. If you use git branch -f main C1 instead, real Git requires switching to feat/auth first.',
         note: 'Objective: Have feat/auth checked out at C3 while main sits cleanly back at C1.',
       },
     ],
@@ -680,6 +736,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Ship a Fix Without Unfinished Work',
         body: 'Production runs v1.0 (C1) while main already has unfinished commits up to C3. Branch hotfix from v1.0, commit the fix, tag v1.0.1, then cherry-pick the fix back into main!',
         commandExample: 'git switch -c hotfix v1.0',
+        realGitNote:
+          'For real production hotfixes, use an annotated tag (git tag -a v1.0.1 -m "Hotfix ..."), push both branch and tag (git push origin hotfix v1.0.1), and resolve any conflicts if cherry-pick clashes with newer code on main.',
         note: 'Objective: Branch hotfix from v1.0, commit once, tag v1.0.1, switch to main, and cherry-pick hotfix.',
       },
     ],
@@ -697,6 +755,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Why Personal PR Branches Use push -f',
         body: "Your pr/login is already on origin, and origin/main moved ahead to C3. After fetch + rebase o/main, C2 becomes C2' (rewritten history), so updating your own PR branch requires git push -f.",
         commandExample: 'git push -f origin pr/login',
+        realGitNote:
+          'In real Git the remote branch is origin/main (not o/main). More importantly, prefer git push --force-with-lease over -f: it verifies no one else pushed new commits to pr/login since your last fetch, preventing accidental overwrites.',
         note: 'Rule of thumb: Never force-push shared main, but rebasing and force-pushing your own PR branch is standard modern practice!',
       },
     ],
@@ -715,6 +775,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Working Tree, Index, and HEAD',
         body: 'Real Git tracks three trees: your working directory, staging index, and HEAD snapshot. Right now src/app.ts has a fix while debug.log is an untracked scratch file. Inspect with git status and git diff, then stage only src/app.ts and commit!',
         commandExample: 'git add src/app.ts && git commit -m "fix"',
+        realGitNote:
+          'This terminal prints a friendly confirmation after git add, whereas real git add produces zero output on success—and real git commit refuses if nothing is staged. Scratch files like debug.log are normally ignored via .gitignore.',
         note: 'Goal: Stage and commit the fix in src/app.ts without committing debug.log.',
       },
     ],
@@ -732,6 +794,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: '--soft vs --mixed vs --hard',
         body: 'Commit C2 introduced broken experimental code in src/app.ts. `reset --soft` keeps staged changes; default `--mixed` unstages them but leaves files dirty; `--hard` resets pointer, index, and working files all at once.',
         commandExample: 'git reset --hard HEAD~1',
+        realGitNote:
+          'Be extra careful with git reset --hard in real repos—there is no sandbox undo button! Committed work can still be recovered via git reflog, but uncommitted edits to tracked files are permanently lost (untracked files are left untouched).',
         note: 'Goal: Reset main back to C1 with a clean working tree (no broken experiment left in src/app.ts).',
       },
     ],
@@ -748,6 +812,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Interrupted Mid-Feature',
         body: 'You have half-finished edits in src/app.ts on feat when an urgent commit is needed on main. Use `git stash` to tuck away your work, switch to main to commit, then switch back to feat and `git stash pop` to finish!',
         commandExample: 'git stash && git switch main',
+        realGitNote:
+          'Here you can run git commit directly on main to simulate a hotfix; in real Git you must edit and git add a file first. Also, bare git stash only saves tracked files—use git stash -u (--include-untracked) to include new untracked files, and if git stash pop hits conflicts, the stash entry is kept until you drop it manually.',
         note: 'Goal: Make an urgent commit on main, then restore your stashed edit on feat and commit it cleanly.',
       },
     ],
@@ -765,6 +831,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'When Two Branches Edit the Same Line',
         body: 'Both main and feat modified src/version.ts differently. Running `git merge feat` will trigger a real conflict (`|MERGING`). Open `nano src/version.ts`, remove the <<<<<<< / ======= / >>>>>>> markers, press Ctrl+S, then `git add` & `git commit`!',
         commandExample: 'git merge feat  →  nano src/version.ts  →  git add src/version.ts && git commit',
+        realGitNote:
+          'Our built-in nano saves with Ctrl+S / exits with Esc and blocks git add if conflict markers remain. Real terminal nano uses Ctrl+O then Enter to save and Ctrl+X to exit (most devs use VS Code/IDE merge editors). Crucially, real git add will NOT stop you from staging leftover <<<<<<< markers—always verify with git diff --check!',
         note: 'Goal: Merge feat into main with clean conflict-free code in src/version.ts.',
       },
     ],
@@ -782,6 +850,8 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         title: 'Git’s Safety Net: reflog',
         body: 'Oops! Someone ran `git reset --hard HEAD~1` and stranded commit C2 containing precious work. Git’s reflog still remembers every HEAD move. Run `git reflog` to spot C2, then restore main with `git reset --hard C2`!',
         commandExample: 'git reflog && git reset --hard C2',
+        realGitNote:
+          'In real Git, git reflog shows short hashes and indexed entries like a1b2c3d HEAD@{1}: commit: ..., so you can restore with git reset --hard HEAD@{1}. Remember that reflog is strictly local (never pushed) and unreachable commits expire after ~30–90 days.',
         note: 'Goal: Rescue commit C2 so main and src/app.ts are restored.',
       },
     ],

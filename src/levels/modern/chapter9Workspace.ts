@@ -34,6 +34,8 @@ export const chapter9Workspace: ChapterDefinition = {
           title: '工作区、暂存区与提交快照',
           body: '真实 Git 分为工作区（Working Tree）、暂存区（Index）与仓库历史（HEAD）。此刻 src/app.ts 有一处修复，同时目录里多了一个临时文件 debug.log。先运行 git status 和 git diff 看清改动，再只把 src/app.ts 加入暂存区提交！',
           commandExample: 'git add src/app.ts && git commit -m "fix"',
+          realGitNote:
+            '本终端在 git add 后会打印友好提示，但真实 Git 中 git add 成功时没有任何输出（无输出即成功）；若未暂存任何变更，真实 git commit 也会拒绝提交。像 debug.log 这类临时文件在真实项目中通常会写入 .gitignore 自动忽略。',
           note: '本关目标：暂存并提交 src/app.ts 的改动（让 C2 包含这处修复），不要误把 debug.log 混入。',
         },
       ],
@@ -70,6 +72,8 @@ export const chapter9Workspace: ChapterDefinition = {
           title: '--soft、--mixed 与 --hard 的真正区别',
           body: 'C2 提交了一段有问题的实验代码。git reset --soft 只移指针并保留暂存区；默认的 --mixed 会清空暂存区但保留工作区文件修改；只有 --hard 会把指针、暂存区与工作区文件全部重置回目标提交！',
           commandExample: 'git reset --hard HEAD~1',
+          realGitNote:
+            '真实使用中执行 git reset --hard 要格外谨慎：它没有本工作台的 undo 后悔药！已提交的内容还能靠 git reflog 救回，但工作区里“尚未提交”的已追踪文件改动会被永久销毁；而未追踪的新文件（untracked）不会被 reset --hard 删除。',
           note: '本关目标：将 main 回退到 C1，且工作区必须干净（src/app.ts 中不再包含 broken experiment）。',
         },
       ],
@@ -120,6 +124,8 @@ export const chapter9Workspace: ChapterDefinition = {
           title: '工作写到一半，突然要切分支救火',
           body: '你在 feat 分支上修改了 src/app.ts 但还没准备好提交，此时主干 main 需要紧急提交一次修复。用 git stash 把未完成改动收进“抽屉”，切回 main 干完活，再切回 feat 执行 git stash pop 恢复现场并提交！',
           commandExample: 'git stash && git switch main',
+          realGitNote:
+            '本关在 main 上可以直接 git commit 模拟热修复，真实 Git 中需要先改文件并 git add 才能提交。此外默认 git stash 只保存已追踪文件；若包含新建的未追踪文件，需用 git stash -u（--include-untracked）；恢复时如与新代码冲突，pop 不会自动删除该条 stash 记录。',
           note: '本关目标：在 main 上新增一次紧急提交，再切回 feat 恢复 stash 里的修改并干净提交到 feat。',
         },
       ],
@@ -175,6 +181,8 @@ export const chapter9Workspace: ChapterDefinition = {
           title: '当两个分支改了同一行代码',
           body: 'main 和 feat 都修改了 src/version.ts。执行 git merge feat 会触发真实合并冲突，提示符会亮起 |MERGING 警告。你可以用内置编辑器 `nano src/version.ts` 删除冲突标记并按 Ctrl+S 保存，再执行 git add 与 git commit 完成合并！',
           commandExample: 'git merge feat  →  nano src/version.ts  →  git add src/version.ts && git commit',
+          realGitNote:
+            '本工作台内置的 nano 用 Ctrl+S 保存、Esc 退出，且 git add 会帮你拦截残留的冲突标记。真实终端里的 nano 是 Ctrl+O 保存、Ctrl+X 退出（日常更常用 VS Code / IDE 合并视图）；最关键的是，真实 git add 不会拦截残留的 <<<<<<< 冲突标记，提交前务必用 git diff --check 自查！',
           note: '本关目标：合并 feat 到 main，彻底清理 src/version.ts 中的冲突标记并保留 version 声明，完成合并提交。',
         },
       ],
@@ -212,6 +220,8 @@ export const chapter9Workspace: ChapterDefinition = {
           title: 'Git 里的后悔药：reflog',
           body: '糟糕！刚刚误操作了 git reset --hard HEAD~1，把包含辛辛苦苦写的 precious work 的提交从 main 上抹掉了！好在 Git 的 reflog 记录了 HEAD 的每一次足迹。输入 git reflog 找到那个失踪的提交 ID，再用 git reset --hard 把它救回来！',
           commandExample: 'git reflog && git reset --hard C2',
+          realGitNote:
+            '真实 Git 中 git reflog 显示的是短哈希与引用编号（如 a1b2c3d HEAD@{1}: commit: ...），可以直接用 git reset --hard HEAD@{1} 恢复。注意 reflog 仅保存在本地（不会随 push 上传），且不可达提交在过期后（默认约 30–90 天）会被 Git 垃圾回收。',
           note: '本关目标：找回包含 precious work 的提交 C2，让 main 和工作区恢复到 C2。',
         },
       ],

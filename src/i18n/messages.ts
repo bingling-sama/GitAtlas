@@ -46,7 +46,7 @@ export const messages = {
     'cheat.fetch': '下载远程提交并更新 o/* 远程追踪分支',
     'cheat.pull': '拉取并合并（或变基）同步远程更新',
     'cheat.push': '推送提交到远程仓库（支持 :branch 删除）',
-    'cheat.fakeTeamwork': '模拟队友向 origin 推送 n 个新提交',
+    'cheat.fakeTeamwork': '教学专用：模拟队友向 origin 推送 n 个新提交（非真实 Git 命令）',
 
     // Authentic Terminal
     'term.ledTitle': '终端状态指示',
@@ -145,6 +145,7 @@ export const messages = {
 
     // Level Intro Modal
     'intro.objective': '目标：',
+    'intro.realGit': '真实 Git：',
     'intro.pageAria': '第 {page} 页',
     'intro.prev': '上一页',
     'intro.next': '下一页',
@@ -442,7 +443,7 @@ export const messages = {
     'cheat.fetch': 'Download remote commits and update o/* refs',
     'cheat.pull': 'Fetch + merge (or rebase) remote updates',
     'cheat.push': 'Push commits to origin (supports :branch delete)',
-    'cheat.fakeTeamwork': 'Simulate teammates pushing n commits to origin',
+    'cheat.fakeTeamwork': 'Sandbox-only: simulate teammates pushing n commits to origin',
 
     // Authentic Terminal
     'term.ledTitle': 'Terminal status LED',
@@ -541,6 +542,7 @@ export const messages = {
 
     // Level Intro Modal
     'intro.objective': 'OBJECTIVE:',
+    'intro.realGit': 'REAL GIT:',
     'intro.pageAria': 'Slide {page}',
     'intro.prev': 'Back',
     'intro.next': 'Next',

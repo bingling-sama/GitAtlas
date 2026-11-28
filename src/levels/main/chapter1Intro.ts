@@ -28,6 +28,8 @@ export const chapter1Intro: ChapterDefinition = {
           title: '什么是 Commit？',
           body: '一次提交（Commit）就像给项目拍下一张轻量快照。执行 git commit 会在当前 HEAD 指向的位置上方生成新节点，并推动当前分支前进。',
           commandExample: 'git commit',
+          realGitNote:
+            '这里为了专注演示提交树，允许直接运行空参数的 git commit，且节点用 C1/C2 简写。真实使用中必须先修改文件并用 git add <文件> 暂存（否则会拒绝空提交），且需加 -m "说明"（不加会打开编辑器编写提交说明）；提交 ID 则是 40 位十六进制哈希（如 a1b2c3d...）。第 9 章会完整演练工作区与暂存区流程。',
           note: '本关目标：连续执行两次 git commit，让 main 分支前进到 C3。',
         },
       ],
@@ -93,6 +95,8 @@ export const chapter1Intro: ChapterDefinition = {
           title: '用 Merge 汇合分叉历史',
           body: '当 main 和 bugFix 各自产生新提交形成分叉后，git merge 会创建一个拥有两个父节点的合并提交，将两条历史完整汇合。',
           commandExample: 'git merge bugFix',
+          realGitNote:
+            '本关未修改具体文件，因此合并会自动成功。真实项目中，创建合并提交通常会打开默认编辑器确认合并说明；如果两个分支改了同一文件的同一区域，Git 会暂停并要求你手动解决合并冲突（第 9 章有专项实战）。',
         },
         {
           title: '本关任务',
@@ -136,6 +140,8 @@ export const chapter1Intro: ChapterDefinition = {
           title: 'Rebase 让提交历史保持线性',
           body: '与 merge 保留分叉不同，git rebase 会取出一系列提交记录，将它们「复制」一份依次重放到目标分支顶端，打造干净的直线历史。',
           commandExample: 'git rebase main',
+          realGitNote:
+            '画布用 C2\' 直观标注“复制自 C2”，但真实 Git 会生成全新的提交哈希；若重放途中遇到文件冲突，Git 会暂停等待你解决并 git add 后执行 git rebase --continue（或 --abort 放弃）。另外，切勿对已推送给他人协作的公共分支执行 rebase。',
         },
         {
           title: '本关任务',
