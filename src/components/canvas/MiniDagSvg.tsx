@@ -738,7 +738,7 @@ export function InteractiveMiniDag({
           initial={false}
           animate={{ x: pan.x, y: pan.y, scale: zoom }}
           transition={animateCamera && !isPanning ? CAMERA_SPRING : { duration: 0 }}
-          style={{ originX: 0, originY: 0 }}
+          style={{ originX: 0, originY: 0, transformBox: 'view-box' }}
         >
           <MiniDagSceneLayers
             scene={scene}
