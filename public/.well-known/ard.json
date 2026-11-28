@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:git-atlas.booling.cn:web:workbench",
+      "displayName": "GitAtlas Interactive Git Workbench",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://git-atlas.booling.cn/llms.txt",
+      "representativeQueries": [
+        "Learn Git branching, merge, and rebase interactively",
+        "Practice Git commit graphs and DAG visualization",
+        "Simulate Git remote push, fetch, and pull workflows"
+      ]
+    }
+  ]
+}

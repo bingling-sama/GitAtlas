@@ -1,0 +1,14 @@
+# GitAtlas
+
+> GitAtlas is an interactive Git branching visualization workbench. Users practice Git commands (`commit`, `branch`, `checkout`, `switch`, `merge`, `rebase`, `rebase -i`, `cherry-pick`, `reset`, `revert`, `tag`, `fetch`, `pull`, `push`) in a simulated terminal while watching a live hand-drawn DAG commit graph update in real time.
+
+## Resources
+
+- [GitAtlas Interactive Workbench](https://git-atlas.booling.cn/): Main interactive Git learning workspace with guided levels, target commit tree comparison, and free sandbox mode.
+- [Agentic Resource Discovery Manifest](https://git-atlas.booling.cn/.well-known/ard.json): Machine-readable ARD catalog describing GitAtlas resources for AI agents.
+
+## Capabilities
+
+- Guided progressive Git levels covering local branching, history rewriting, and remote collaboration (`origin`).
+- Interactive rebase editor, commit inspector, target DAG preview, and step-by-step hints.
+- Bilingual UI (Simplified Chinese and English) with light and dark notebook themes.
