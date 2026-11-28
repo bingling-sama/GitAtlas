@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { ensureInkDefs, inkFrame, inkViewBox, useInkContext, useInkSeed, useMergedRef } from "@/lib/ink"
+import { inkFrame, inkViewBox, useInkContext, useInkSeed, useMergedRef } from "@/lib/ink"
 import type { Frame, Recipe } from "@/lib/ink"
 import { GUESS_RATIOS, lineMetrics, type FontRatios, type LineParams } from "@/lib/ink/recipes/text-marks-ink"
 
@@ -220,12 +220,18 @@ export function useMarkInk<P extends LineParams>(o: UseMarkInkOptions<P>): UseMa
       if (!el) return
       const update = () => {
         const next = measure(el, originEl.current)
-        setMeasured((prev) => (sameMeasure(prev, next) ? prev : next ?? prev))
+        React.startTransition(() => {
+          setMeasured((prev) => (sameMeasure(prev, next) ? prev : next ?? prev))
+        })
       }
-      update()
+      if (typeof ResizeObserver === "undefined") {
+        update()
+      }
       const d = detectDir(el)
       if (d) setHostDir(d)
-      if (!hasProvider) ensureInkDefs()
+      if (!hasProvider) {
+        void import("@/lib/ink/react/defs").then((m) => m.ensureInkDefs())
+      }
       const stops: Array<() => void> = []
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(update)

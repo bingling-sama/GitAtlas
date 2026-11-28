@@ -2,12 +2,13 @@
 
 import * as React from "react"
 
-import { ensureInkDefs } from "@/lib/ink/react/defs"
 import { useInkContext } from "@/lib/ink/react/hooks"
 
 export function useEnsureInkDefs(): void {
   const { hasProvider } = useInkContext()
   React.useLayoutEffect(() => {
-    if (!hasProvider) ensureInkDefs()
+    if (!hasProvider) {
+      void import("@/lib/ink/react/defs").then((m) => m.ensureInkDefs())
+    }
   }, [hasProvider])
 }

@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="GitAtlas 是一款交互式 Git 分支可视化学习工作台，通过仿真终端与实时 DAG 提交图直观掌握 commit、branch、merge、rebase 等核心操作。"
+    />
     <meta name="color-scheme" content="light dark" />
     <script>
       try {
@@ -20,7 +24,13 @@
     <title>GitAtlas — 交互式 Git 分支可视化学习工作台</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="height:100%;display:flex;flex-direction:column;background:var(--ll-desk,#a8c8bb)">
+        <header style="height:48px;display:flex;align-items:center;padding:0 16px;background:var(--ll-pad,#f8f2de);border-bottom:1px solid rgba(42,36,32,0.16);font-family:system-ui,-apple-system,sans-serif;font-weight:700;color:var(--ll-ink,#2a2420);font-size:15px">
+          GitAtlas
+        </header>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

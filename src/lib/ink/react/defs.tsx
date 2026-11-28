@@ -76,6 +76,8 @@ export const KEVIN_SANS_CSS = "https://kevintngo.github.io/looseleaf/fonts/kevin
 
 export function ensureInkFonts(): void {
   if (typeof document === "undefined" || document.querySelector("[data-ll-fonts]")) return
+  // Kevin Sans is only primary in English locale; skip external GitHub Pages CSS in Chinese locale
+  if (document.documentElement.dataset.locale !== "en") return
   let present = false
   document.fonts?.forEach((face) => {
     if (face.family.replace(/["']/g, "").startsWith("Kevin Sans")) present = true

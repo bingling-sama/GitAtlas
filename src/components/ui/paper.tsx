@@ -1,17 +1,20 @@
 import * as React from "react"
 
 import { isCutEdge, edgeInset, edgeName, type EdgeSpec } from "@/lib/ink/paper/edges"
-import { PaperDefs } from "@/lib/ink/paper/defs"
 import { faceLook, tilesOf } from "@/lib/ink/paper/faces"
 import { clip, pin, staple, binderClip, type Accent, type TapeKind } from "@/lib/ink/paper/props"
 import { PropSvg } from "@/lib/ink/paper/prop-svg"
 import { useInkFaces } from "@/lib/ink/paper/sheet-layers"
 import { dropShadow, sheetShadow, tiltFor, type SheetShadowKind } from "@/lib/ink/paper/shadows"
 import { RULE_OFFSET_VAR, ruleGeometry, rulesLayer, stockOf, type RuleName, type StockName } from "@/lib/ink/paper/stocks"
-import { InkTiles, useDensity, useInk, useInkContext, useInkSeed, useInkTier, useMergedRef } from "@/lib/ink/react"
+import { useDensity, useInk, useInkContext, useInkSeed, useInkTier, useMergedRef } from "@/lib/ink/react"
 import { handRulesRecipe, sheetRecipe } from "@/lib/ink/recipes/paper-ink"
 import { cn } from "@/lib/utils"
 import { Tape } from "@/components/ui/tape"
+
+const LazyInkTiles = React.lazy(() =>
+  import("@/lib/ink/react/defs").then((m) => ({ default: m.InkTiles })),
+)
 
 type FastenerKind = "clip" | "pin" | "staple" | "binder-clip"
 type TapePlacement = "corner" | "top" | "both"
@@ -105,7 +108,11 @@ function Paper({
 
   return (
     <>
-      {cssTiles ? <InkTiles tiles={cssTiles} /> : null}
+      {cssTiles ? (
+        <React.Suspense fallback={null}>
+          <LazyInkTiles tiles={cssTiles} />
+        </React.Suspense>
+      ) : null}
       <Comp
         data-slot="paper"
         data-stock={S.name}
@@ -196,5 +203,5 @@ function Fastener({ kind = "clip", tone, size, seed: seedProp, className, style,
   )
 }
 
-export { Paper, Fastener, PaperDefs }
+export { Paper, Fastener }
 export type { PaperProps, FastenerProps, FastenerKind, TapePlacement }

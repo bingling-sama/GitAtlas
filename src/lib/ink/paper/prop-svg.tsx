@@ -3,13 +3,14 @@
 import * as React from "react"
 
 import type { InkResult } from "@/lib/ink/builder"
-import { ensureInkDefs } from "@/lib/ink/react/defs"
 import { useInkContext } from "@/lib/ink/react/hooks"
 
 export function PropSvg({ res, kind, ...props }: { res: InkResult; kind: string } & Omit<React.ComponentProps<"svg">, "children">) {
   const { hasProvider } = useInkContext()
   React.useLayoutEffect(() => {
-    if (!hasProvider) ensureInkDefs()
+    if (!hasProvider) {
+      void import("@/lib/ink/react/defs").then((m) => m.ensureInkDefs())
+    }
   }, [hasProvider])
   return (
     <svg

@@ -218,11 +218,12 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
 
       {/* Main SVG Stage (3 Clean Layers: Edges -> Commit Nodes -> Ref Badges) */}
       <svg className="w-full h-full block">
+        <AnimatePresence initial={false}>
         <motion.g
           initial={false}
           animate={{ x: pan.x, y: pan.y, scale: zoom }}
           transition={animateCamera && !isPanning ? CAMERA_SPRING : { duration: 0 }}
-          style={{ originX: 0, originY: 0 }}
+          style={{ originX: 0, originY: 0, transformBox: 'view-box' }}
         >
           {/* LAYER 1: Fountain-Pen Ink Edges */}
           {layout.edges.map((edge) => (
@@ -834,6 +835,7 @@ function RepoStage({ repo, isOrigin, selectedCommitId, onSelectCommit }: RepoSta
             );
           })}
         </motion.g>
+        </AnimatePresence>
       </svg>
 
       {/* Looseleaf Paper Slip Viewport Control Dock */}

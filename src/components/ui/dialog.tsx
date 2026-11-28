@@ -31,7 +31,11 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
-function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay({
+  className,
+  instant = false,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Overlay> & { instant?: boolean }) {
   const scope = useInkScope()
   return (
     <DialogPrimitive.Overlay
@@ -39,7 +43,7 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
       {...scope}
       className={cn(
         "fixed inset-0 z-(--ll-z-overlay) flex overflow-y-auto overscroll-contain p-4 [background:var(--ll-overlay-dim)] [scrollbar-gutter:stable_both-edges] max-sm:p-0",
-        "duration-(--ll-dur-sheet) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        !instant && "duration-(--ll-dur-sheet) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -85,6 +89,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  instant = false,
   stock = "paper",
   edge,
   tilt,
@@ -100,47 +105,49 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> &
   DialogPaperProps & {
     showCloseButton?: boolean
+    instant?: boolean
   }) {
   const scope = useInkScope()
-  const Frame = React.useContext(ModalContext) ? DialogOverlay : DialogFrame
+  const isModal = React.useContext(ModalContext)
+  const content = (
+    <DialogPrimitive.Content
+      asChild
+      {...props}
+      onInteractOutside={(e) => {
+        onInteractOutside?.(e)
+        if ((e.target as Element | null)?.closest?.("[data-sonner-toaster]")) e.preventDefault()
+      }}
+    >
+      <Paper
+        data-slot="dialog-content"
+        stock={stock}
+        edge={edge}
+        tilt={tilt}
+        tape={tape}
+        tapeKind={tapeKind}
+        fastener={fastener}
+        fastenerTone={fastenerTone}
+        rules={rules ?? "none"}
+        shadow={shadow}
+        seed={seed}
+        {...scope}
+        className={cn(
+          "group/dialog m-auto grid w-full max-w-lg gap-4 p-6 text-foreground outline-hidden compact:p-5 calm:p-4",
+          "max-sm:[&>svg[data-slot=tape]]:hidden",
+          "max-sm:mb-0 max-sm:max-w-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:compact:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-sm:calm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:[--ll-tilt:0deg]!",
+          !instant && "data-[state=open]:animate-sheet-drop max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:slide-in-from-bottom-16 max-sm:data-[state=open]:fade-in-0",
+          "duration-(--ll-dur-fade) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 max-sm:data-[state=closed]:slide-out-to-bottom-8",
+          className
+        )}
+      >
+        {children}
+        {showCloseButton && <DialogCloseMark seed={seed === undefined ? undefined : `${seed}|x`} />}
+      </Paper>
+    </DialogPrimitive.Content>
+  )
   return (
     <DialogPortal data-slot="dialog-portal">
-      <Frame>
-        <DialogPrimitive.Content
-          asChild
-          {...props}
-          onInteractOutside={(e) => {
-            onInteractOutside?.(e)
-            if ((e.target as Element | null)?.closest?.("[data-sonner-toaster]")) e.preventDefault()
-          }}
-        >
-          <Paper
-            data-slot="dialog-content"
-            stock={stock}
-            edge={edge}
-            tilt={tilt}
-            tape={tape}
-            tapeKind={tapeKind}
-            fastener={fastener}
-            fastenerTone={fastenerTone}
-            rules={rules ?? "none"}
-            shadow={shadow}
-            seed={seed}
-            {...scope}
-            className={cn(
-              "group/dialog m-auto grid w-full max-w-lg gap-4 p-6 text-foreground outline-hidden compact:p-5 calm:p-4",
-              "max-sm:[&>svg[data-slot=tape]]:hidden",
-              "max-sm:mb-0 max-sm:max-w-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:compact:pb-[max(1.25rem,env(safe-area-inset-bottom))] max-sm:calm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:[--ll-tilt:0deg]!",
-              "data-[state=open]:animate-sheet-drop max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:slide-in-from-bottom-16 max-sm:data-[state=open]:fade-in-0",
-              "duration-(--ll-dur-fade) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 max-sm:data-[state=closed]:slide-out-to-bottom-8",
-              className
-            )}
-          >
-            {children}
-            {showCloseButton && <DialogCloseMark seed={seed === undefined ? undefined : `${seed}|x`} />}
-          </Paper>
-        </DialogPrimitive.Content>
-      </Frame>
+      {isModal ? <DialogOverlay instant={instant}>{content}</DialogOverlay> : <DialogFrame>{content}</DialogFrame>}
     </DialogPortal>
   )
 }

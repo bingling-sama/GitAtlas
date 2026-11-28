@@ -87,7 +87,6 @@ export function LevelIntroModal() {
       if (h > 0) setContentHeight(Math.ceil(h));
     };
 
-    update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
@@ -98,6 +97,7 @@ export function LevelIntroModal() {
   return (
     <Dialog open={isOpen} onOpenChange={setIntroModalOpen}>
       <DialogContent
+        instant
         stock="paper"
         tape="both"
         seed={`intro-${level.id}`}
@@ -126,7 +126,8 @@ export function LevelIntroModal() {
 
         {/* Spring-animated height container so switching slides never snaps the modal harshly */}
         <motion.div
-          animate={{ height: contentHeight }}
+          initial={false}
+          animate={contentHeight === 'auto' ? undefined : { height: contentHeight }}
           transition={HEIGHT_SPRING}
           className="overflow-hidden"
         >
@@ -179,20 +180,25 @@ export function LevelIntroModal() {
         </motion.div>
 
         <DialogFooter className="flex-row items-center justify-between sm:justify-between gap-3 pt-2 border-t border-pencil-mark/40">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-0.5">
             {slides.map((_, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => goToSlide(i)}
-                className="h-2 rounded-full transition-all cursor-pointer"
-                style={{
-                  width: i === slideIdx ? 20 : 8,
-                  backgroundColor:
-                    i === slideIdx ? 'var(--ll-marker)' : 'var(--ll-pencil-mark)',
-                }}
+                className="min-w-6 min-h-6 flex items-center justify-center rounded-full cursor-pointer"
                 aria-label={t('intro.pageAria', { page: i + 1 })}
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  className="block h-2 rounded-full transition-all"
+                  style={{
+                    width: i === slideIdx ? 20 : 8,
+                    backgroundColor:
+                      i === slideIdx ? 'var(--ll-marker)' : 'var(--ll-pencil-mark)',
+                  }}
+                />
+              </button>
             ))}
           </div>
 

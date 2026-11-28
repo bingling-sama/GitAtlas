@@ -2,7 +2,6 @@ import * as React from "react"
 
 import type { Knobs } from "@/lib/ink/builder"
 import type { Tier } from "@/lib/ink/types"
-import { ensureInkDefs } from "@/lib/ink/react/defs"
 import { inkFrame, type Frame } from "@/lib/ink/react/cache"
 import { InkSvg } from "@/lib/ink/react/svg"
 import {
@@ -134,9 +133,13 @@ export function useInkBox(o: { size?: readonly [number, number] } = {}): { ref: 
       const [w, h] = readSize(el)
       if (!(w > 0 && h > 0)) return
       const b = bucketBox(w, h)
-      setBox((prev) => (prev && prev.w === b.w && prev.h === b.h ? prev : b))
+      React.startTransition(() => {
+        setBox((prev) => (prev && prev.w === b.w && prev.h === b.h ? prev : b))
+      })
     }
-    update()
+    if (typeof ResizeObserver === "undefined") {
+      update()
+    }
     return observe(el, update)
   }, [])
   return { ref, box }
@@ -223,7 +226,9 @@ export function useInkCore<P>(o: UseInkOptions<P>): UseInkCore {
         }
       }
       if (lazyDecl.includes("focus") && el.contains(el.ownerDocument.activeElement) && focusVisible(el.ownerDocument.activeElement)) want("focus")
-      if (!ctx.hasProvider) ensureInkDefs()
+      if (!ctx.hasProvider) {
+        void import("@/lib/ink/react/defs").then((m) => m.ensureInkDefs())
+      }
       return () => {
         for (const c of cleanups) c()
       }

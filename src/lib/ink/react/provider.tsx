@@ -5,9 +5,15 @@ import * as React from "react"
 import type { Knobs } from "@/lib/ink/builder"
 import type { Tier } from "@/lib/ink/types"
 import type { PaperTileName } from "@/lib/ink/textures"
-import { InkDefs, InkTiles } from "@/lib/ink/react/defs"
 import { InkContext, type InkContextValue, type InkScopeProps } from "@/lib/ink/react/hooks"
 import { DEFAULT_KNOBS, resolveKnobs, stableStringify, type Density, type Dir } from "@/lib/ink/recipes"
+
+const LazyInkDefs = React.lazy(() =>
+  import("@/lib/ink/react/defs").then((m) => ({ default: m.InkDefs })),
+)
+const LazyInkTiles = React.lazy(() =>
+  import("@/lib/ink/react/defs").then((m) => ({ default: m.InkTiles })),
+)
 
 export interface InkProviderProps {
   tier?: Tier
@@ -48,6 +54,18 @@ export function InkProvider({ tier = "lo", density: densityProp, motion = "syste
   const [css, setCss] = React.useState<Knobs>(DEFAULT_KNOBS)
   const [inheritedDensity, setInheritedDensity] = React.useState<Density>("comfortable")
   const [inheritedDir, setInheritedDir] = React.useState<Dir>("ltr")
+  const [texturesReady, setTexturesReady] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!defs && !textures) return
+    const mount = () => React.startTransition(() => setTexturesReady(true))
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(mount, { timeout: 1200 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(mount, 0)
+    return () => clearTimeout(id)
+  }, [defs, textures])
 
   React.useLayoutEffect(() => {
     const el = ref.current
@@ -89,8 +107,12 @@ export function InkProvider({ tier = "lo", density: densityProp, motion = "syste
   return (
     <InkContext.Provider value={value}>
       <div ref={ref} data-ll-scope="" data-density={densityProp} data-motion={motion === "reduced" ? "reduced" : undefined} data-theme={theme} style={wrapperStyle}>
-        {defs ? <InkDefs patterns={patterns} /> : null}
-        {textures ? <InkTiles tiles={textures} /> : null}
+        {texturesReady ? (
+          <React.Suspense fallback={null}>
+            {defs ? <LazyInkDefs patterns={patterns} /> : null}
+            {textures ? <LazyInkTiles tiles={textures} /> : null}
+          </React.Suspense>
+        ) : null}
         {children}
       </div>
     </InkContext.Provider>

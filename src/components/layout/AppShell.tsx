@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
@@ -22,13 +22,30 @@ import {
   X,
 } from 'lucide';
 import { GitCanvas } from '@/components/canvas/GitCanvas';
-import { InteractiveRebaseModal } from '@/components/modals/InteractiveRebaseModal';
-import { LevelBuilderModal } from '@/components/modals/LevelBuilderModal';
 import { LevelIntroModal } from '@/components/modals/LevelIntroModal';
-import { LevelMapModal } from '@/components/modals/LevelMapModal';
-import { VictoryModal } from '@/components/modals/VictoryModal';
 import { GoalPiP } from '@/components/panels/GoalPiP';
 import { AuthenticTerminal } from '@/components/terminal/AuthenticTerminal';
+
+const InteractiveRebaseModal = lazy(() =>
+  import('@/components/modals/InteractiveRebaseModal').then((m) => ({
+    default: m.InteractiveRebaseModal,
+  }))
+);
+const LevelBuilderModal = lazy(() =>
+  import('@/components/modals/LevelBuilderModal').then((m) => ({
+    default: m.LevelBuilderModal,
+  }))
+);
+const LevelMapModal = lazy(() =>
+  import('@/components/modals/LevelMapModal').then((m) => ({
+    default: m.LevelMapModal,
+  }))
+);
+const VictoryModal = lazy(() =>
+  import('@/components/modals/VictoryModal').then((m) => ({
+    default: m.VictoryModal,
+  }))
+);
 import { Button } from '@/components/ui/button';
 import { GitAtlasLogo } from '@/components/ui/gitatlas-logo';
 import { Highlight } from '@/components/ui/highlight';
@@ -76,12 +93,15 @@ export function AppShell() {
   const toggleGoalPiP = useUIStore((s) => s.toggleGoalPiP);
   const levelMapOpen = useUIStore((s) => s.levelMapOpen);
   const setLevelMapOpen = useUIStore((s) => s.setLevelMapOpen);
+  const levelBuilderOpen = useUIStore((s) => s.levelBuilderOpen);
+  const victoryModalOpen = useUIStore((s) => s.victoryModalOpen);
   const introModalOpen = useUIStore((s) => s.introModalOpen);
   const setIntroModalOpen = useUIStore((s) => s.setIntroModalOpen);
 
   const mode = useWorkspaceStore((s) => s.mode);
   const activeLevelId = useWorkspaceStore((s) => s.activeLevelId);
   const levelCompleted = useWorkspaceStore((s) => s.levelCompleted);
+  const pendingRebase = useWorkspaceStore((s) => s.pendingRebase);
   const undo = useWorkspaceStore((s) => s.undo);
   const undoStackLen = useWorkspaceStore((s) => s.undoStack.length);
   const resetWorkspace = useWorkspaceStore((s) => s.resetWorkspace);
@@ -414,11 +434,13 @@ export function AppShell() {
       </div>
 
       {/* Looseleaf Paper Dialog Modals */}
-      <InteractiveRebaseModal />
       <LevelIntroModal />
-      <LevelMapModal />
-      <LevelBuilderModal />
-      <VictoryModal />
+      <Suspense fallback={null}>
+        {pendingRebase && <InteractiveRebaseModal />}
+        {levelMapOpen && <LevelMapModal />}
+        {levelBuilderOpen && <LevelBuilderModal />}
+        {victoryModalOpen && <VictoryModal />}
+      </Suspense>
     </div>
   );
 }

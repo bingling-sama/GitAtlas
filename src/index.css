@@ -1,10 +1,6 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
 @import "tw-animate-css";
-@import "@chinese-fonts/maple-mono-cn/dist/MapleMono-CN-Regular/result.css";
-@import "@chinese-fonts/maple-mono-cn/dist/MapleMono-CN-Bold/result.css";
-@import "@chinese-fonts/yozai/dist/Yozai-Regular/result.css";
-@import "@chinese-fonts/yozai/dist/Yozai-Bold/result.css";
 
 @custom-variant dark (&:is(.dark *));
 

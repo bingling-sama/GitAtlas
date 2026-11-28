@@ -3,8 +3,12 @@ import * as React from "react"
 import { inkViewBox } from "@/lib/ink/builder"
 import { faceClip, faceLook, hasFace, splitFaces, tilesOf, type FaceSpec } from "@/lib/ink/paper/faces"
 import { farShadow } from "@/lib/ink/paper/shadows"
-import { InkSvg, InkTiles, useInkContext, useInkCore, type Frame, type UseInkOptions } from "@/lib/ink/react"
+import { InkSvg, useInkContext, useInkCore, type Frame, type UseInkOptions } from "@/lib/ink/react"
 import type { InkLayerName } from "@/lib/ink/recipes"
+
+const LazyInkTiles = React.lazy(() =>
+  import("@/lib/ink/react/defs").then((m) => ({ default: m.InkTiles })),
+)
 
 type Piece = { type: "svg"; groups: Array<[layer: InkLayerName, markup: string]> } | { type: "face"; spec: FaceSpec; layer: InkLayerName }
 
@@ -43,7 +47,11 @@ export function SheetLayers({ kind, frame, still }: { kind: string; frame: Frame
   const faces = pieces.filter((p): p is Extract<Piece, { type: "face" }> => p.type === "face")
   return (
     <>
-      {faces.length && !hasTextures ? <InkTiles tiles={tilesOf(faces.map((f) => f.spec.stock))} /> : null}
+      {faces.length && !hasTextures ? (
+        <React.Suspense fallback={null}>
+          <LazyInkTiles tiles={tilesOf(faces.map((f) => f.spec.stock))} />
+        </React.Suspense>
+      ) : null}
       {casts.map(({ cast }, i) => {
         const [t, r, b, l] = cast!.inset
         return (
