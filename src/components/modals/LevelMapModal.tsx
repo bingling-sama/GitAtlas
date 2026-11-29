@@ -41,7 +41,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 type LevelMapTab = 'main' | 'remote' | 'modern' | 'challenge';
 
 const CHALLENGE_PR_URL =
-  'https://github.com/booling-cn/GitAtlas/blob/main/docs/CONTRIBUTING_CHALLENGES.md';
+  'https://github.com/bingling-sama/GitAtlas/blob/main/docs/CONTRIBUTING_CHALLENGES.md';
 
 function getDifficultyBadgeClass(diff: ChallengeDifficulty): string {
   switch (diff) {
