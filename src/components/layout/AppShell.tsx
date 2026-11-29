@@ -15,9 +15,7 @@ import {
   Moon,
   RotateCcw,
   Sun,
-  Terminal,
   Undo2,
-  X,
 } from 'lucide';
 import { GitCanvas } from '@/components/canvas/GitCanvas';
 import { LevelIntroModal } from '@/components/modals/LevelIntroModal';
@@ -50,33 +48,12 @@ import { GitAtlasLogo } from '@/components/ui/gitatlas-logo';
 import { Highlight } from '@/components/ui/highlight';
 import { AppIcon, useTransientIcon } from '@/components/ui/morph-icon';
 import { Paper } from '@/components/ui/paper';
-import { getLocalizedLevel, useI18n, type MessageKey } from '@/i18n';
+import { GitCheatsheetPanel } from '@/components/panels/GitCheatsheetPanel';
+import { getLocalizedLevel, useI18n } from '@/i18n';
 import { getChapterById, getLevelById } from '@/levels/registry';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-
-const CHEATSHEET_ITEMS: Array<{ cmd: string; descKey: MessageKey }> = [
-  { cmd: 'git commit', descKey: 'cheat.commit' },
-  { cmd: 'git commit --amend', descKey: 'cheat.commitAmend' },
-  { cmd: 'git branch <name>', descKey: 'cheat.branchCreate' },
-  { cmd: 'git branch -f <name> <ref>', descKey: 'cheat.branchForce' },
-  { cmd: 'git checkout -b <name>', descKey: 'cheat.checkoutB' },
-  { cmd: 'git switch -c <name>', descKey: 'cheat.switchC' },
-  { cmd: 'git merge <ref>', descKey: 'cheat.merge' },
-  { cmd: 'git rebase <onto>', descKey: 'cheat.rebase' },
-  { cmd: 'git rebase -i <onto>', descKey: 'cheat.rebaseI' },
-  { cmd: 'git cherry-pick <C2> ...', descKey: 'cheat.cherryPick' },
-  { cmd: 'git reset <ref>', descKey: 'cheat.reset' },
-  { cmd: 'git revert <ref>', descKey: 'cheat.revert' },
-  { cmd: 'git tag <name> [ref]', descKey: 'cheat.tag' },
-  { cmd: 'git describe [ref]', descKey: 'cheat.describe' },
-  { cmd: 'git clone', descKey: 'cheat.clone' },
-  { cmd: 'git fetch [origin] [refspec]', descKey: 'cheat.fetch' },
-  { cmd: 'git pull [--rebase]', descKey: 'cheat.pull' },
-  { cmd: 'git push [origin] [src:dst]', descKey: 'cheat.push' },
-  { cmd: 'git fakeTeamwork [branch] [n]', descKey: 'cheat.fakeTeamwork' },
-];
 
 export function AppShell() {
   const { locale, toggleLocale, t } = useI18n();
@@ -184,62 +161,11 @@ export function AppShell() {
     : undefined;
 
   const cheatsheetContent = (
-    <Paper
-      as="aside"
-      stock="pad"
-      rules="pad"
-      tape={isMobile ? false : 'top'}
-      tilt={isMobile ? 0 : 0.4}
-      seed="cheatsheet-pad"
-      className="w-full h-full flex flex-col overflow-hidden"
-    >
-      <div className="px-4 py-3 border-b border-pad-rule flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <AppIcon icon={Terminal} size={16} className="size-4 text-marker" />
-          <span className="font-hand text-base font-bold text-ink">
-            {t('app.cheatsheetTitle')}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={toggleCheatsheet}
-          className="p-1.5 rounded hover:bg-ink/10 active:scale-90 transition-transform text-ink cursor-pointer"
-          aria-label={t('app.closeCheatsheet')}
-        >
-          <AppIcon icon={X} size={16} className="size-4" />
-        </button>
-      </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 font-sans">
-        {CHEATSHEET_ITEMS.map((item) => (
-          <div
-            key={item.cmd}
-            className="p-2.5 rounded-[3px] border border-pencil-mark/50 bg-slip/90 hover:border-ink hover:-translate-y-0.5 transition-all duration-150"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono-tabular text-xs font-semibold text-ink">
-                {item.cmd}
-              </code>
-              {!item.cmd.includes('<') && (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="xs"
-                  seed={`run-${item.cmd}`}
-                  onClick={() => {
-                    runCommand(item.cmd);
-                    if (isMobile) toggleCheatsheet();
-                  }}
-                  className="text-xs cursor-pointer shrink-0"
-                >
-                  {t('app.run')}
-                </Button>
-              )}
-            </div>
-            <p className="text-xs text-ink-soft mt-1">{t(item.descKey)}</p>
-          </div>
-        ))}
-      </div>
-    </Paper>
+    <GitCheatsheetPanel
+      isMobile={isMobile}
+      onClose={toggleCheatsheet}
+      onRunCommand={runCommand}
+    />
   );
 
   return (
@@ -653,7 +579,7 @@ export function AppShell() {
                   animate={{ opacity: 1, x: 0, rotate: 0, scale: 1 }}
                   exit={{ opacity: 0, x: 28, rotate: 1, scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 390, damping: 30, mass: 0.8 }}
-                  className="absolute top-4 right-4 bottom-4 w-80 z-30 flex"
+                  className="absolute top-4 right-4 bottom-4 w-[356px] max-w-[calc(100%-2rem)] z-30 flex"
                 >
                   {cheatsheetContent}
                 </motion.div>
