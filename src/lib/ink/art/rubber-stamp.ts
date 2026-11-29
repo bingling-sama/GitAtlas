@@ -1,10 +1,32 @@
 import { Ink, type InkResult } from '@/lib/ink/builder'
 import { area, densifyClosed, ellipsePoly, polyPath, roundRectPoly } from '@/lib/ink/geom'
-import type { PaintKey } from '@/lib/ink/paint'
+import { paint, type PaintKey } from '@/lib/ink/paint'
 import { clamp, type Rng } from '@/lib/ink/rng'
 import type { Pt } from '@/lib/ink/types'
 import { measureText, textPath } from '@/lib/ink/art/glyph-text'
 import type { StampGen } from '@/lib/ink/art/types'
+
+const NON_ASCII_RE = /[^\u0020-\u007E]/
+
+function hasNonAscii(s: string): boolean {
+  return NON_ASCII_RE.test(s)
+}
+
+function visualUnits(s: string): number {
+  let u = 0
+  for (const ch of Array.from(s)) {
+    u += NON_ASCII_RE.test(ch) ? 1.05 : ch === ' ' ? 0.36 : 0.6
+  }
+  return Math.max(1, u)
+}
+
+function escXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
 
 export interface StampOpts extends Partial<Omit<StampGen, 'gen' | 'text' | 'shape' | 'kind'>> {
   seed?: string | number
@@ -79,6 +101,21 @@ export function stamp(text: string, shape: StampGen['shape'], o: StampOpts = {})
 
   const impression = (r: Rng, alpha: number): void => {
     let d = ''
+    const rawTexts: string[] = []
+    const pushSvgText = (
+      label: string,
+      x: number,
+      y: number,
+      size: number,
+      opts?: { weight?: number; rot?: number; letterSpacing?: string }
+    ): void => {
+      const transform = opts?.rot ? ` transform="rotate(${opts.rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})"` : ''
+      const ls = opts?.letterSpacing ? ` letter-spacing="${opts.letterSpacing}"` : ''
+      rawTexts.push(
+        `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size.toFixed(1)}" font-weight="${opts?.weight ?? 700}" fill="${paint(key)}" fill-opacity="${alpha.toFixed(2)}" font-family="var(--font-hand, Yozai, sans-serif)" text-anchor="middle" dominant-baseline="central"${ls}${transform}>${escXml(label)}</text>`
+      )
+    }
+
     const outerW = clamp(H * 0.045, 2, 3), innerW = 1.1
     if (shape === 'rect') {
       const a = cleanRect(0, 0, W, H, 5)
@@ -91,18 +128,29 @@ export function stamp(text: string, shape: StampGen['shape'], o: StampOpts = {})
       const innerH = H - 2 * (outerW + gap + innerW)
       const innerW2 = W - 2 * (outerW + gap + innerW) - 10
       const sub = o.sub
-      let em = Math.min(innerH * (sub ? 0.5 : 0.62), 38)
-      const spacing = clamp(em * 0.08, 1, 3.4)
-      const fit = innerW2 / Math.max(1, measureText('type', TXT, 1, 0) + (TXT.length - 1) * (spacing / em))
-      em = Math.min(em, fit)
-      const cap = 0.68 * em
-      const ty = sub ? cy - innerH * 0.06 + cap / 2 - 1 : cy + cap / 2
-      const t = textPath(TXT, cx, ty, em, r.fork('t'), { font: 'type', spacing: (spacing * em) / Math.max(em, 1) * 0.9, jitter: 0.25 })
-      d += t.d
+      if (hasNonAscii(TXT)) {
+        const em = clamp(Math.min(innerH * (sub ? 0.46 : 0.58), innerW2 / visualUnits(TXT)), 9, 32)
+        const ty = sub ? cy - innerH * 0.12 : cy
+        pushSvgText(TXT, cx, ty, em, { weight: 700, letterSpacing: '0.04em' })
+      } else {
+        let em = Math.min(innerH * (sub ? 0.5 : 0.62), 38)
+        const spacing = clamp(em * 0.08, 1, 3.4)
+        const fit = innerW2 / Math.max(1, measureText('type', TXT, 1, 0) + (TXT.length - 1) * (spacing / em))
+        em = Math.min(em, fit)
+        const cap = 0.68 * em
+        const ty = sub ? cy - innerH * 0.06 + cap / 2 - 1 : cy + cap / 2
+        const t = textPath(TXT, cx, ty, em, r.fork('t'), { font: 'type', spacing: (spacing * em) / Math.max(em, 1) * 0.9, jitter: 0.25 })
+        d += t.d
+      }
       if (sub) {
-        const sm = clamp(innerH * 0.2, 6, 10)
-        const st = textPath(sub.toUpperCase(), cx, cy + innerH * 0.34, sm, r.fork('s'), { font: 'type', spacing: 1.2, jitter: 0.2 })
-        d += st.d
+        if (hasNonAscii(sub)) {
+          const sm = clamp(Math.min(innerH * 0.22, innerW2 / visualUnits(sub)), 6.5, 11)
+          pushSvgText(sub, cx, cy + innerH * 0.27, sm, { weight: 600 })
+        } else {
+          const sm = clamp(innerH * 0.2, 6, 10)
+          const st = textPath(sub.toUpperCase(), cx, cy + innerH * 0.34, sm, r.fork('s'), { font: 'type', spacing: 1.2, jitter: 0.2 })
+          d += st.d
+        }
       }
     } else if (shape === 'round' || shape === 'burst') {
       const R = W / 2
@@ -123,13 +171,36 @@ export function stamp(text: string, shape: StampGen['shape'], o: StampOpts = {})
         d += ring(densifyClosed(ellipsePoly(cx, cy, rin, rin, 48), 4), densifyClosed(ellipsePoly(cx, cy, rin - 1.1, rin - 1.1, 48), 4))
       }
       const inner = shape === 'burst' ? R * 0.6 : R * 0.62
-      let em = Math.min(W * 0.3, 40)
-      const fit = (inner * 1.78) / Math.max(0.5, measureText('type', TXT, 1, 0) + TXT.length * 0.06)
-      em = Math.min(em, fit)
-      const cap = 0.68 * em
-      const t = textPath(TXT, cx, cy + cap / 2 - (o.sub ? 1.5 : 0), em, r.fork('t'), { font: 'type', spacing: em * 0.06, jitter: 0.25 })
-      d += t.d
-      if (o.sub) d += textPath(o.sub.toUpperCase(), cx, cy + cap / 2 + em * 0.42, Math.max(5.5, em * 0.28), r.fork('s'), { font: 'type', spacing: 0.8, jitter: 0.2 }).d
+      let cap: number
+      if (hasNonAscii(TXT)) {
+        const em = clamp(Math.min(W * 0.22, (inner * 1.66) / visualUnits(TXT)), 8.5, 24)
+        cap = em * 0.78
+        const ty = o.sub ? cy - em * 0.22 : cy
+        pushSvgText(TXT, cx, ty, em, { weight: 700, letterSpacing: '0.03em' })
+        if (o.sub) {
+          if (hasNonAscii(o.sub)) {
+            const subEm = clamp(Math.min(em * 0.64, (inner * 1.48) / visualUnits(o.sub)), 6.2, 9.5)
+            pushSvgText(o.sub, cx, cy + em * 0.78, subEm, { weight: 600 })
+          } else {
+            d += textPath(o.sub.toUpperCase(), cx, cy + em * 0.85, Math.max(5.5, em * 0.36), r.fork('s'), { font: 'type', spacing: 0.8, jitter: 0.2 }).d
+          }
+        }
+      } else {
+        let em = Math.min(W * 0.3, 40)
+        const fit = (inner * 1.78) / Math.max(0.5, measureText('type', TXT, 1, 0) + TXT.length * 0.06)
+        em = Math.min(em, fit)
+        cap = 0.68 * em
+        const t = textPath(TXT, cx, cy + cap / 2 - (o.sub ? 1.5 : 0), em, r.fork('t'), { font: 'type', spacing: em * 0.06, jitter: 0.25 })
+        d += t.d
+        if (o.sub) {
+          if (hasNonAscii(o.sub)) {
+            const subEm = clamp((inner * 1.48) / visualUnits(o.sub), 6.2, 9)
+            pushSvgText(o.sub, cx, cy + cap / 2 + em * 0.42, subEm, { weight: 600 })
+          } else {
+            d += textPath(o.sub.toUpperCase(), cx, cy + cap / 2 + em * 0.42, Math.max(5.5, em * 0.28), r.fork('s'), { font: 'type', spacing: 0.8, jitter: 0.2 }).d
+          }
+        }
+      }
       const ns = o.stars ?? (shape === 'round' ? 2 : 0)
       for (let i = 0; i < ns; i++) {
         const sx = cx + (i === 0 ? -1 : 1) * inner * 0.68
@@ -151,13 +222,21 @@ export function stamp(text: string, shape: StampGen['shape'], o: StampOpts = {})
         }
       }
     } else {
-      const em = Math.min(H * 0.86, (W * 0.86) / Math.max(1, measureText('type', TXT, 1, 0)))
-      const t = textPath(TXT, cx, cy + em * 0.34, em, r.fork('t'), { font: 'type', spacing: em * 0.04, jitter: 0.35, rot: -8 })
-      d += t.d
+      if (hasNonAscii(TXT)) {
+        const em = clamp(Math.min(H * 0.72, (W * 0.82) / visualUnits(TXT)), 12, 36)
+        pushSvgText(TXT, cx, cy, em, { weight: 700, rot: -8 })
+      } else {
+        const em = Math.min(H * 0.86, (W * 0.86) / Math.max(1, measureText('type', TXT, 1, 0)))
+        const t = textPath(TXT, cx, cy + em * 0.34, em, r.fork('t'), { font: 'type', spacing: em * 0.04, jitter: 0.35, rot: -8 })
+        d += t.d
+      }
       const bar = densifyClosed([[cx - W * 0.44, cy + 3.5], [cx + W * 0.44, cy - 3.2], [cx + W * 0.44, cy - 0.2], [cx - W * 0.44, cy + 6.4]], 5)
       d += polyPath(flip(bar), 10)
     }
     ink.flat('text', d, key, alpha, { bbox: [-6, -6, W + 6, H + 6] })
+    for (const raw of rawTexts) {
+      ink.raw(raw, 'text')
+    }
   }
 
   ink.group({ transform: `rotate(${(tilt).toFixed(2)} ${cx.toFixed(1)} ${cy.toFixed(1)})` }, () => {

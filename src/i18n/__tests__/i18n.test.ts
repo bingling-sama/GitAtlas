@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialWorld, executeCommand } from '@/engine/gitEngine';
+import { stamp } from '@/lib/ink/art/rubber-stamp';
 import { ALL_CHAPTERS, ALL_LEVELS } from '@/levels/registry';
 import { CHAPTERS_EN, getLocalizedChapter, getLocalizedLevel, LEVELS_EN } from '../index';
 import { messages } from '../messages';
@@ -75,5 +76,15 @@ describe('i18n Completeness & Bilingual Audit', () => {
     const enHelp = executeCommand(w0, 'help', 'en');
     expect(zhHelp.output[0].text).toContain('速查');
     expect(enHelp.output[0].text).toContain('Command Reference');
+  });
+
+  it('renders both Chinese and English victory stamps cleanly without empty glyphs', () => {
+    const zhStamp = stamp('完美通关', 'round', { sub: '最佳 4 步', w: 88, h: 88, ink: 'red' });
+    expect(zhStamp.svg).toContain('>完美通关</text>');
+    expect(zhStamp.svg).toContain('>最佳 4 步</text>');
+
+    const enStamp = stamp('PERFECT', 'round', { sub: 'PAR 4', w: 88, h: 88, ink: 'red' });
+    expect(enStamp.svg).toContain('<path');
+    expect(enStamp.svg).not.toContain('<text');
   });
 });
