@@ -1,127 +1,143 @@
-# GitAtlas — 交互式 Git 分支与仿真终端可视化学习工作台
+# GitAtlas
 
-**GitAtlas** 是一款融合 **Looseleaf 手绘纸本美学** 与 **高仿真暖墨终端（Maple Mono NF CN）** 的纯前端交互式 Git 学习与沙盒演练平台。
+GitAtlas 是一个纯前端的交互式 Git 学习与终端演练工作台，基于 [Learn Git Branching](https://learngitbranching.js.org/) 重制并扩展。
 
-它不仅完整实现了本地 / 远程双仓库 DAG 提交图谱引擎，还内置了一套与提交历史深度绑定的**虚拟文件系统（VFS）**、**逐提交文件树快照**、**LCS 行级 Diff 与三路合并冲突状态机**以及 **Unix 仿真 Shell + 内置 `nano` 编辑器**——让你在浏览器里就能像在真实开发机上一样，一边敲命令、改代码、解冲突，一边实时观察右侧方格计算纸上的 Git 提交图谱演变。
+在线地址：**[https://git-atlas.booling.cn/](https://git-atlas.booling.cn/)**
+
+原版聚焦于提交图的分支指针操作。GitAtlas 在此基础上补上了工作区这一层：每个提交都保存真实的文件树快照，终端里跑的是带虚拟文件系统（VFS）和 `nano` 编辑器的仿真 Shell，合并冲突会产生标准的冲突标记，右侧画布则同步画出本地与远端的 DAG 变化。
 
 ---
 
-## 核心特性
+## 核心设计
 
-### 1. 9 大章节 · 43 个内置关卡 + 自定义关卡编辑器
-- **本地篇（CH-01 ~ CH-05，18 关）**：基础提交与分支、分离 `HEAD`、相对引用 `^`/`~`、`reset`/`revert`、`cherry-pick`、可视化 `rebase -i`、Tag 与综合挑战。
-- **远程协作篇（CH-06 ~ CH-07，16 关）**：`clone`、`fetch`、`pull`、`pull --rebase`、`push`、远程追踪分支 `o/main`、Refspec、协作冲突与锁定分支。
-- **现代扩展篇（CH-08，4 关）**：`git switch`、分支安全删除与现代工作流。
-- **工作区与冲突实战篇（CH-09，5 关）**：三区暂存与提交、`git reset --soft/--mixed/--hard`、`git stash` 临时救火、**真实三路合并冲突与 `nano` 手解 Conflict**、`git reflog` 时光救援。
-- **自由沙盒 & 自定义关卡**：支持随时切入自由沙盒练习，并可通过「新建 / 导入关卡」创建与导出分享自定义题目。
+### 双状态引擎：Git DAG + 虚拟文件系统
 
-### 2. 纯前端仿真 Git 内核与虚拟工作站
-- **逐提交文件树快照（`CommitNode.tree`）**：每次提交都保存完整文件树；`checkout` / `switch` / `reset` 会真实同步工作区文件，并在未提交改动与目标分支冲突时拦截保护。
-- **真实 LCS 行级 Diff 与三路合并**：支持 `git diff`、`git diff --staged`、`git show`、`git log -p` 统一补丁输出；`git merge` 遇到同文件同行冲突时生成真实 `<<<<<<< / ======= / >>>>>>>` 标记并进入 `MERGING` 状态机（支持 `git merge --abort`、未解冲突阻止 `git add`、解完提交生成双亲合并节点）。
-- **进阶诊断命令**：内置 `git blame`、`git shortlog`、`git reflog`、`git stash` 与交互式 `git bisect start|bad|good|reset`。
-- **Unix Shell 体验**：支持 `&&` / `;` 命令链、`|` 管道、`>` / `>>` 重定向、环境变量 `$BRANCH` / `$HEAD`、自定义 `alias`、`!!` 历史展开、Tab 补全、幽灵建议、`Ctrl+R` 反向历史搜索以及 `neofetch` / `cowsay` / `figlet` / `sl` / `matrix` 终端彩蛋。
+整套 Git 与 Shell 内核写在 `src/engine/` 下，纯 TypeScript 实现，不依赖 React、DOM 或后端服务。所有命令都返回不可变状态，支持用 Vitest 直接跑完所有关卡的自动通关回归测试。
 
-### 3. 终端 ↔ 画布双向联动与专业终端渲染
-- **Maple Mono NF CN 等宽字体**：优先使用本机 `Maple Mono NF CN`，并自托管按 `unicode-range` 切片的 `Maple Mono CN`（Regular + Bold），中英文 2:1 完美对齐。
-- **结构化富文本渲染**：`git diff` / `git show` 自动呈现红/绿/青蓝语义底纹与左侧色条；`git log --graph` 图谱符号与分支标签分色渲染；提示行中的反引号命令渲染为可点击填充的代码胶囊；ASCII Art / Diff / Graph 在窄栏下自动启用局部横向滚动不折坏。
-- **双向联动**：点击终端输出中的任意提交 ID（如 `C4`、`C2'`）直接选中并高亮右侧画布节点；在画布选中节点后，左下角节点检查卡会展示该提交的文件改动清单（`M/A/D` 与 `+add/-del`），点击即可在终端运行 `git show <id>`。
-- **内置 `nano` 编辑器**：带同步行号槽（gutter）、冲突三区背景高亮（HEAD 绿 / 分隔金 / incoming 橙）与 `Ctrl+S` 保存 / `Esc` 退出。
+每个提交节点都带有 `CommitNode.tree` 快照。切换分支或执行 `reset` 时，工作区文件会跟着同步；若本地未提交改动与目标提交冲突，引擎会拦截操作而不是静默覆盖。差异对比和合并采用真实的行级 LCS 算法与三路合并状态机：`git diff`、`git show`、`git log -p` 输出标准 Unified Diff；`git merge` 遇到同文件同行改动时，会在文件里写入 `<<<<<<< / ======= / >>>>>>>` 标记并进入 `MERGING` 状态，未解完冲突前无法暂存，也随时可以用 `git merge --abort` 撤回。
 
-### 4. 自动进度保存与中英双语
-- 所有关卡通关记录、最佳步数、当前关卡状态、自定义关卡、终端历史与双快照撤销栈均自动持久化至浏览器 `localStorage`。
-- 顶栏一键切换中文 / English 全站文案与关卡说明。
+除了本地仓库，引擎还完整模拟了远程 `origin` 仓库（`clone`、`fetch`、`pull`、`pull --rebase`、`push`、`o/*` 远程追踪分支、Refspec、协作冲突与分支锁定），并内置 `git stash`、`git reflog`、`git blame`、`git shortlog` 和交互式 `git bisect`。
+
+### 仿真终端与内置编辑器
+
+左侧终端支持常见的 Shell 组合语法，包括 `&&`、`;`、`|` 管道、`>` / `>>` 重定向、`$BRANCH` / `$HEAD` 环境变量、自定义 `alias`、`!!` 历史展开，以及 Tab 补全、幽灵建议和 `Ctrl+R` 反向搜索。输出区对 `git diff`、`git show` 和 `git log --graph` 做了结构化着色，窄栏下会自动局部横向滚动，不会折行打乱图谱。
+
+遇到需要改文件或解冲突的关卡，可以直接运行 `nano <file>` 打开内置编辑器。编辑器带同步行号槽和冲突三区背景高亮，按 `Ctrl+S` 保存、`Esc` 退出。
+
+### 画布联动与多端工作台
+
+工作台采用纸本手账风格，支持浅色（Daylight Desk）和暗色（Midnight Desk）两套主题。终端与右侧 DAG 画布双向联动：点终端里的提交 ID（如 `C4`、`C2'`）会选中并高亮画布上对应的节点；反过来点画布节点，可以看到该提交的文件改动清单，点一下就能在终端运行 `git show`。
+
+辅助交互围绕常见痛点展开：目标提交树默认悬浮，可拖拽停靠在顶部或底部，也支持全屏缩放和平移；`git rebase -i` 提供与画布方向一致的拖拽重排面板；侧边速查本支持按命令或关键词检索。布局上，桌面端是可拖拽调宽的左右分栏；移动端自动切为上画布、下终端的纵向布局，软键盘弹起时通过 `visualViewport` 压缩画布高度，并在键盘上方提供常用符号与控制键栏。
+
+### 关卡体系与扩展方式
+
+内置课程共 10 个核心章节、49 关，另加 5 关综合实战挑战：
+
+- **本地篇（CH-01 ~ CH-05，18 关）**：提交与分支、分离 `HEAD`、相对引用 `^`/`~`、`reset`/`revert`、`cherry-pick`、交互式 `rebase -i` 与 Tag。
+- **远程协作篇（CH-06 ~ CH-07，16 关）**：`clone`、`fetch`、`pull`、`push`、远程追踪分支、Refspec 与多人协作冲突。
+- **现代工作流与实战篇（CH-08 ~ CH-10，15 关）**：`git switch` / `git restore`、`--no-ff` / `--squash`、三区暂存、`reset` 三模式、`stash`、三路合并冲突手解、`reflog` 救援以及 `blame` / `bisect` 定位。
+- **综合实战挑战（5 关内置 + 社区 PR）**：覆盖脏工作区推送、锁分支热修、远端冲突等复合场景。挑战目录采用单文件自发现机制，新增关卡只需提交 1 个 `.ts` 文件，具体写法见 [贡献实战挑战指南](./docs/CONTRIBUTING_CHALLENGES.md)。
+
+随时可以切到自由沙盒演练，或者用内置关卡编辑器可视化创建、导入与导出题目。关卡进度、最佳步数、当前现场、终端历史、双快照撤销栈及分栏宽度都会自动存进 `localStorage`，顶栏支持中英双语切换。
 
 ---
 
 ## 快速开始
 
-本项目使用 **pnpm** 管理依赖（要求 Node.js >= 20，pnpm >= 10）：
+环境要求：Node.js >= 20，pnpm >= 10。
 
 ```bash
-# 安装依赖
-pnpm install
-
-# 启动本地开发服务器（默认 http://localhost:5173）
-pnpm dev
-
-# 运行全量单元测试（Vitest）
-pnpm test
-
-# 监听模式运行测试
-pnpm test:watch
-
-# 类型检查与生产构建
-pnpm build
-
-# 本地预览生产构建产物
-pnpm preview
+pnpm install      # 安装依赖
+pnpm dev          # 启动本地开发服务器（默认 http://localhost:5173）
+pnpm test         # 运行全量单元测试（含全部关卡自动通关回归）
+pnpm test:watch   # 监听模式运行测试
+pnpm build        # 类型检查（tsc -b）与生产构建
+pnpm preview      # 本地预览 dist 产物
 ```
 
 ---
 
-## 项目目录结构
+## 目录结构
 
 ```text
-git-branching/
+GitAtlas/
 ├── docs/
-│   ├── ARCHITECTURE.md          # 系统架构、双状态引擎、Diff/合并算法与画布设计
-│   └── TERMINAL_COMMANDS.md     # 完整终端命令、Shell 语法与快捷键参考
-├── DESIGN.md                    # Looseleaf 手绘纸本视觉与交互设计规范
-├── package.json                 # 依赖与脚本配置（pnpm）
-├── pnpm-workspace.yaml          # pnpm v12 构建脚本白名单（esbuild）
-├── vite.config.ts               # Vite 6 + Tailwind v4 + 手动分包配置
-└── src/
-    ├── engine/                  # 纯 TypeScript Git + Shell 内核（零 React 依赖）
-    │   ├── types.ts             # WorldState / CommitNode(含 tree) / Output 类型
-    │   ├── gitEngine.ts         # 本地 Git DAG 操作与提交快照引擎
-    │   ├── remoteEngine.ts      # 远程 origin 仓库与 clone/fetch/pull/push
-    │   ├── gitWorkingTree.ts    # 工作区同步、reset 模式、冲突状态机、blame/bisect
-    │   ├── diffEngine.ts        # 精确 LCS 行级 Diff 与 3-Way Merge 算法
-    │   ├── vfs.ts               # 虚拟文件系统（VFS）、暂存区与 ShellState
-    │   ├── shellEngine.ts       # Unix Shell 解析执行器、管道/重定向/彩蛋
-    │   ├── parser.ts            # 分词器、引号转义与 Tab 自动补全
-    │   ├── refResolver.ts       # HEAD / 分支 / Tag / ^ / ~ 引用解析器
-    │   ├── comparator.ts        # DAG 同构校验 + 工作区与冲突态通关校验
-    │   └── __tests__/           # 引擎核心单元测试
-    ├── layout/                  # DAG 自动拓扑布局引擎
-    │   └── dagLayout.ts
-    ├── levels/                  # 9 大章节 43 关内置题库与注册表
-    │   ├── schema.ts
-    │   ├── registry.ts
-    │   ├── main/                # CH-01 ~ CH-05 本地篇
-    │   ├── remote/              # CH-06 ~ CH-07 远程协作篇
-    │   ├── modern/              # CH-08 现代扩展 & CH-09 工作区与冲突实战
-    │   └── __tests__/           # 全 43 关自动通关回归测试
-    ├── store/                   # Zustand 状态管理与 localStorage 持久化
-    │   ├── useWorkspaceStore.ts # 工作区核心状态 + {world, shell} 双快照撤销栈
-    │   ├── useProgressStore.ts  # 通关记录与完美步数统计
-    │   ├── useCustomLevelsStore.ts
-    │   └── useUIStore.ts        # 弹窗、画布选中节点与交互 UI 状态
-    ├── components/
-    │   ├── terminal/            # AuthenticTerminal / TerminalOutputBlock / TerminalModes
-    │   ├── canvas/              # GitCanvas（方格纸 DAG 画布 + 节点文件检查器）与 MiniDagSvg
-    │   ├── panels/              # GoalPiP 目标便利贴画中画
-    │   ├── modals/              # 关卡地图 / 引导 / 结算印章 / Rebase -i / 关卡编辑器
-    │   ├── layout/              # AppShell 顶栏与可拖拽双栏布局
-    │   └── ui/                  # Looseleaf 手绘组件库
-    ├── lib/ink/                 # Looseleaf 确定性种子 SVG 墨线与纸纹引擎
-    ├── i18n/                    # 中英双语词典与关卡翻译
-    └── styles/tokens.css        # 色彩、纸张材质与字体 Design Tokens
+│   ├── ARCHITECTURE.md            # 系统架构、双状态引擎、Diff/合并算法与画布设计
+│   ├── TERMINAL_COMMANDS.md       # 完整终端命令、Shell 语法与快捷键参考
+│   └── CONTRIBUTING_CHALLENGES.md # 社区实战挑战关卡贡献指南
+├── DESIGN.md                      # 视觉体系、色彩 Token 与交互设计规范
+├── scripts/
+│   └── new-challenge.mjs          # 新建社区挑战关卡脚手架
+├── src/
+│   ├── engine/                    # 纯 TypeScript Git + Shell 内核（零 React / DOM 依赖）
+│   │   ├── types.ts               # WorldState / CommitNode(含 tree) / 输出类型
+│   │   ├── gitEngine.ts           # 本地 Git DAG 操作与提交快照引擎
+│   │   ├── remoteEngine.ts        # 远程 origin 仓库与 clone/fetch/pull/push
+│   │   ├── gitWorkingTree.ts      # 工作区同步、reset 模式、冲突状态机、blame/bisect
+│   │   ├── diffEngine.ts          # 精确 LCS 行级 Diff 与 3-Way Merge 算法
+│   │   ├── vfs.ts                 # 虚拟文件系统（VFS）、暂存区与 ShellState
+│   │   ├── shellEngine.ts         # Unix Shell 解析执行器、管道/重定向/命令链
+│   │   ├── parser.ts              # 分词器、引号转义与 Tab 自动补全
+│   │   ├── refResolver.ts         # HEAD / 分支 / Tag / ^ / ~ 引用解析器
+│   │   ├── comparator.ts          # DAG 同构校验 + 工作区与冲突态通关校验
+│   │   └── __tests__/             # 引擎单元测试
+│   ├── layout/                    # DAG 自动拓扑布局算法
+│   ├── levels/                    # 10 大核心章节（49 关）+ 综合实战挑战 + 关卡注册表
+│   │   ├── main/                  # CH-01 ~ CH-05 本地篇
+│   │   ├── remote/                # CH-06 ~ CH-07 远程协作篇
+│   │   ├── modern/                # CH-08 ~ CH-10 现代扩展、工作区实战与历史排查
+│   │   ├── challenges/            # 内置与社区实战挑战（单文件自发现）
+│   │   └── __tests__/             # 全量关卡自动通关回归测试
+│   ├── store/                     # 状态管理与 localStorage 自动持久化
+│   ├── components/
+│   │   ├── terminal/              # 仿真终端、富文本输出与内置编辑器模式
+│   │   ├── canvas/                # DAG 提交图谱画布与节点文件检查器
+│   │   ├── panels/                # 目标提交树画中画与 Git 速查面板
+│   │   ├── modals/                # 关卡地图 / 教学引导 / 通关印章 / Rebase -i / 关卡编辑器
+│   │   ├── layout/                # 顶栏与桌面/移动端自适应分栏工作台
+│   │   └── ui/                    # 手绘风格基础 UI 组件
+│   ├── lib/ink/                   # 确定性种子 SVG 墨线与纸纹渲染引擎
+│   ├── i18n/                      # 中英双语词典与关卡翻译
+│   └── styles/                    # Design Tokens 与异步字体样式
+├── package.json
+└── vite.config.ts
 ```
-
----
-
-## 技术栈
-
-- **框架与语言**：React 19 + TypeScript 5.9 + Vite 6
-- **样式与视觉**：Tailwind CSS v4 (`@tailwindcss/vite`) + Looseleaf 手绘墨线组件体系 + Motion (`motion/react`) + Radix UI + `morphicons`
-- **字体系统**：`@chinese-fonts/yozai`（手绘 UI 字体）+ `Maple Mono NF CN` / `@chinese-fonts/maple-mono-cn`（终端等宽字体）
-- **状态与测试**：Zustand 5 + Vitest 3（9 个测试套件 / 75 项测试全覆盖）
 
 ---
 
 ## 延伸文档
 
-- [系统架构文档 (docs/ARCHITECTURE.md)](./docs/ARCHITECTURE.md)
-- [终端命令与快捷键手册 (docs/TERMINAL_COMMANDS.md)](./docs/TERMINAL_COMMANDS.md)
-- [视觉与交互设计规范 (DESIGN.md)](./DESIGN.md)
+- [系统架构文档 (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)
+- [终端命令与快捷键手册 (`docs/TERMINAL_COMMANDS.md`)](./docs/TERMINAL_COMMANDS.md)
+- [贡献实战挑战指南 (`docs/CONTRIBUTING_CHALLENGES.md`)](./docs/CONTRIBUTING_CHALLENGES.md)
+- [视觉与交互设计规范 (`DESIGN.md`)](./DESIGN.md)
+
+---
+
+## 灵感来源与开源声明
+
+GitAtlas 的交互式分支教学范式与经典关卡脉络重制自 [Learn Git Branching](https://github.com/pcottle/learnGitBranching)，手绘纸本视觉与确定性墨线实现参考了 [Looseleaf](https://github.com/kevintngo/looseleaf)。
+
+本项目使用的开源软件与字体均遵循其原开源协议：
+
+| 项目 / 库 | 用途 | 开源协议 |
+| --- | --- | --- |
+| [Learn Git Branching](https://github.com/pcottle/learnGitBranching) | 重制原型与教学灵感来源 | MIT |
+| [Looseleaf](https://github.com/kevintngo/looseleaf) | 手绘纸本视觉与墨线组件参考 | MIT |
+| [React](https://github.com/facebook/react) / `react-dom` | UI 视图层框架 | MIT |
+| [TypeScript](https://github.com/microsoft/TypeScript) | 静态类型系统 | Apache-2.0 |
+| [Vite](https://github.com/vitejs/vite) / `@vitejs/plugin-react` | 开发与构建工具 | MIT |
+| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) / `@tailwindcss/vite` | 原子化 CSS 框架 | MIT |
+| [Zustand](https://github.com/pmndrs/zustand) | 状态管理与持久化 | MIT |
+| [Motion](https://motion.dev/) | UI 过渡与弹簧动效 | MIT |
+| [Radix UI](https://github.com/radix-ui/primitives) | 无障碍底层交互组件 | MIT |
+| [Lucide](https://github.com/lucide-icons/lucide) | 矢量图标集 | ISC |
+| [Morphicons](https://github.com/guillermolg00/morphicons) | 图标形态过渡动效 | MIT |
+| [class-variance-authority](https://github.com/joe-bell/cva) | 组件样式变体管理 | Apache-2.0 |
+| [clsx](https://github.com/lukeed/clsx) / [tailwind-merge](https://github.com/dcastil/tailwind-merge) / [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 类名拼接、合并与动画工具 | MIT |
+| [Vitest](https://github.com/vitest-dev/vitest) | 单元测试与关卡回归测试 | MIT |
+| [Yozai 字体](https://github.com/lxgw/yozai-font)（`@chinese-fonts/yozai`） | 界面手写体（网页分片包：MIT） | SIL OFL-1.1 |
+| [Maple Mono](https://github.com/subframe7536/maple-font)（`@chinese-fonts/maple-mono-cn`） | 终端等宽字体（网页分片包：MIT） | SIL OFL-1.1 |
+
+> 以上第三方项目与字体资源的版权归各自作者及贡献者所有。分发或二次开发时请保留对应协议要求的版权与许可声明（MIT / ISC / Apache-2.0），并遵守 SIL OFL-1.1 关于字体文件不得单独售卖、衍生字体须沿用 OFL 协议的条款。
