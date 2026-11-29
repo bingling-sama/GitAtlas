@@ -13,6 +13,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AppIcon } from '@/components/ui/morph-icon';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { compareWorlds } from '@/engine/comparator';
 import { useI18n } from '@/i18n';
@@ -400,20 +407,26 @@ export function LevelBuilderModal() {
                   </label>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <label className="block space-y-1">
+                    <div className="block space-y-1">
                       <span className="text-xs font-semibold text-ink-soft">
                         {t('builder.difficultyLabel')}
                       </span>
-                      <select
+                      <Select
                         value={difficulty}
-                        onChange={(e) => setDifficulty(e.target.value as ChallengeDifficulty)}
-                        className="w-full h-8 px-2.5 rounded-[3px] border border-pencil-mark bg-slip text-xs text-ink focus:outline-none focus:border-ink"
+                        onValueChange={(v) => setDifficulty(v as ChallengeDifficulty)}
                       >
-                        <option value="intermediate">{t('map.challengeDiffIntermediate')}</option>
-                        <option value="hard">{t('map.challengeDiffHard')}</option>
-                        <option value="expert">{t('map.challengeDiffExpert')}</option>
-                      </select>
-                    </label>
+                        <SelectTrigger seed="builder-diff" className="h-9 text-xs font-sans">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent seed="builder-diff-menu">
+                          <SelectItem value="intermediate">
+                            {t('map.challengeDiffIntermediate')}
+                          </SelectItem>
+                          <SelectItem value="hard">{t('map.challengeDiffHard')}</SelectItem>
+                          <SelectItem value="expert">{t('map.challengeDiffExpert')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-ink-soft">
                         {t('builder.authorLabel')}

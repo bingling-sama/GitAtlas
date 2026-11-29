@@ -12,6 +12,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AppIcon } from '@/components/ui/morph-icon';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { InteractiveRebaseAction, InteractiveRebaseInstruction } from '@/engine/types';
 import { useI18n } from '@/i18n';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -30,6 +37,16 @@ const ACTION_BADGE_STYLES: Record<InteractiveRebaseAction, string> = {
   fixup: 'bg-[#8f6fd6] text-[#fffdf6]',
   drop: 'bg-pencil-mark text-[#fffdf6]',
 };
+
+const ACTION_DOT_STYLES: Record<InteractiveRebaseAction, string> = {
+  pick: 'bg-green',
+  reword: 'bg-ink-you',
+  squash: 'bg-marker',
+  fixup: 'bg-[#8f6fd6]',
+  drop: 'bg-pencil-mark',
+};
+
+const ACTION_ORDER: InteractiveRebaseAction[] = ['pick', 'reword', 'squash', 'fixup', 'drop'];
 
 /** Ensure the oldest non-dropped commit (closest to bottom) is never squash/fixup */
 function normalizeActions(list: EditableItem[]): EditableItem[] {
@@ -215,36 +232,39 @@ export function InteractiveRebaseModal() {
                       {step ?? '—'}
                     </span>
 
-                    <select
-                      aria-label={t('rebase.actionSelect')}
+                    <Select
                       value={item.action}
-                      onChange={(e) => setAction(idx, e.target.value as InteractiveRebaseAction)}
-                      className={`px-1.5 py-0.5 rounded-[3px] font-mono-tabular text-xs font-bold transition-colors shrink-0 cursor-pointer border-0 outline-none ${ACTION_BADGE_STYLES[item.action]}`}
+                      onValueChange={(val) => setAction(idx, val as InteractiveRebaseAction)}
                     >
-                      <option value="pick" className="bg-slip text-ink">
-                        {actionLabels.pick}
-                      </option>
-                      <option value="reword" className="bg-slip text-ink">
-                        {actionLabels.reword}
-                      </option>
-                      <option
-                        value="squash"
-                        disabled={!canSquashHere}
-                        className="bg-slip text-ink"
+                      <SelectTrigger
+                        variant="pill"
+                        aria-label={t('rebase.actionSelect')}
+                        className={`shrink-0 ${ACTION_BADGE_STYLES[item.action]}`}
                       >
-                        {actionLabels.squash}
-                      </option>
-                      <option
-                        value="fixup"
-                        disabled={!canSquashHere}
-                        className="bg-slip text-ink"
-                      >
-                        {actionLabels.fixup}
-                      </option>
-                      <option value="drop" className="bg-slip text-ink">
-                        {actionLabels.drop}
-                      </option>
-                    </select>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent seed={`rebase-act-${item.commitId}`}>
+                        {ACTION_ORDER.map((act) => {
+                          const disabled =
+                            (act === 'squash' || act === 'fixup') && !canSquashHere;
+                          return (
+                            <SelectItem
+                              key={act}
+                              value={act}
+                              disabled={disabled}
+                              className="font-mono-tabular"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <span
+                                  className={`size-2 rounded-full shrink-0 ${ACTION_DOT_STYLES[act]}`}
+                                />
+                                <span>{actionLabels[act]}</span>
+                              </span>
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
 
                     <span
                       className={`font-mono-tabular text-xs font-bold text-ink shrink-0 ${
