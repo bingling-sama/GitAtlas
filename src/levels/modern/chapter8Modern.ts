@@ -5,7 +5,7 @@ export const chapter8Modern: ChapterDefinition = {
   track: 'modern',
   order: 8,
   title: '现代 Git 实战工作流',
-  subtitle: 'switch 现代命令、误提交抢救、Hotfix 热修复与 PR 变基整理',
+  subtitle: 'switch、--no-ff、误提交抢救、Hotfix、Squash 压合与 PR 变基强推',
   badge: 'CH-08',
   levels: [
     {
@@ -51,9 +51,43 @@ export const chapter8Modern: ChapterDefinition = {
       ],
     },
     {
-      id: 'modern-2',
+      id: 'modern-noff',
       chapterId: 'modern-workflow',
       order: 2,
+      title: '保留特性脉络：git merge --no-ff',
+      subtitle: '禁用快进合并，生成清晰的双父节点合并提交以完整保留功能边界',
+      optimalSteps: 1,
+      setupSteps: [
+        'git switch -c feat/pay',
+        'git commit -m "feat: 支付接口"',
+        'git commit -m "test: 支付单测"',
+        'git switch main',
+      ],
+      goalSteps: ['git merge --no-ff feat/pay'],
+      solutionSteps: ['git merge --no-ff feat/pay'],
+      compareOptions: {
+        compareHead: true,
+        requiredExecutedSubcommands: ['merge'],
+      },
+      introSlides: [
+        {
+          title: '为什么有时要禁止 Fast-Forward？',
+          body: '当 main 没有新提交时，直接 git merge feat/pay 会触发快进合并，分支气泡会完全消失在一条直线里。加上 --no-ff 会强制生成一个双父节点的合并提交，清楚记录“这组提交属于同一个功能模块”，未来也方便一键回滚整个特性。',
+          commandExample: 'git merge --no-ff feat/pay',
+          realGitNote:
+            'GitHub 的 "Create a merge commit" 按钮以及 Git Flow 规范默认采用的就是 --no-ff 策略。真实 Git 中如果需要撤回一个合并提交，需使用 git revert -m 1 <merge-commit> 指定保留主干父节点。',
+          note: '本关目标：在 main 分支上使用 --no-ff 将 feat/pay 合并进来，形成带翠绿合并边的菱形历史。',
+        },
+      ],
+      hints: [
+        '确保当前位于 main 分支上。',
+        '执行 git merge --no-ff feat/pay 强制创建合并提交（注意不要直接 git merge feat/pay，那会快进成直线）。',
+      ],
+    },
+    {
+      id: 'modern-2',
+      chapterId: 'modern-workflow',
+      order: 3,
       title: '误提交抢救：在 main 上写错了分支',
       subtitle: '零丢失地把主干误提交迁移到特性分支，并恢复 main 干净状态',
       optimalSteps: 2,
@@ -91,7 +125,7 @@ export const chapter8Modern: ChapterDefinition = {
     {
       id: 'modern-3',
       chapterId: 'modern-workflow',
-      order: 3,
+      order: 4,
       title: '线上紧急热修复 (Hotfix)',
       subtitle: '基于发布标签切出热修复、打补丁版本并同步回主干',
       optimalSteps: 5,
@@ -132,9 +166,65 @@ export const chapter8Modern: ChapterDefinition = {
       ],
     },
     {
+      id: 'modern-squash',
+      chapterId: 'modern-workflow',
+      order: 5,
+      title: '压合零碎提交 (Rebase Squash)',
+      subtitle: '提 PR 前用交互式变基的 squash / fixup 把多次 WIP 压成一个干净提交',
+      optimalSteps: 1,
+      setupSteps: [
+        'git switch -c feat/search',
+        'git commit -m "feat: 搜索框 UI"',
+        'git commit -m "wip: 调样式"',
+        'git commit -m "wip: 修个拼写"',
+      ],
+      goalSteps: [
+        {
+          type: 'interactive-rebase',
+          onto: 'C1',
+          instructions: [
+            { commitId: 'C2', action: 'pick' },
+            { commitId: 'C3', action: 'squash' },
+            { commitId: 'C4', action: 'fixup' },
+          ],
+          sourceBranch: 'feat/search',
+        },
+      ],
+      solutionSteps: [
+        {
+          type: 'interactive-rebase',
+          onto: 'C1',
+          instructions: [
+            { commitId: 'C2', action: 'pick' },
+            { commitId: 'C3', action: 'squash' },
+            { commitId: 'C4', action: 'fixup' },
+          ],
+          sourceBranch: 'feat/search',
+        },
+      ],
+      compareOptions: {
+        compareHead: true,
+        requiredExecutedSubcommands: ['rebase'],
+      },
+      introSlides: [
+        {
+          title: '提 PR 前的必备礼仪：Squash',
+          body: '开发新功能时，分支上常常留下 "wip: 调样式"、"wip: 修拼写" 等零碎提交。运行 git rebase -i HEAD~3，把上面的碎提交设为「压合 (squash)」或「静默压合 (fixup)」，即可把它们无缝揉进最底下的主提交 C2 里！',
+          commandExample: 'git rebase -i HEAD~3',
+          realGitNote:
+            '真实 Git 中，squash (s) 会合并改动并弹出编辑器让你整合提交说明，而 fixup (f) 会直接合并改动并丢弃该条碎提交的说明，非常适合快速清理 "fix typo" 类提交。你也可以把最底下的 C2 设为 reword (r) 顺便美化提交标题。',
+          note: '本关目标：执行 git rebase -i HEAD~3，保留 C2，将 C3 和 C4 压合（squash 或 fixup）进 C2，让 feat/search 只剩一个整洁的提交。',
+        },
+      ],
+      hints: [
+        '在终端输入 git rebase -i HEAD~3（或 git rebase -i C1）打开交互式变基弹窗。',
+        '保持底部的 C2 为「保留 (pick)」（或「改写 (reword)」），将上方的 C3、C4 下拉框改为「压合 (squash)」或「静默压合 (fixup)」，点击确认！',
+      ],
+    },
+    {
       id: 'modern-4',
       chapterId: 'modern-workflow',
-      order: 4,
+      order: 6,
       title: 'PR 整理与安全强推 (Rebase + Push -f)',
       subtitle: '在个人特性分支上与最新远程主干变基对齐，并用强推更新 PR',
       optimalSteps: 4,

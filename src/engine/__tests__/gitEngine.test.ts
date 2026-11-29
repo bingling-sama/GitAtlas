@@ -169,4 +169,35 @@ describe('Git Engine — Core Local Operations', () => {
     expect(ref.candidates).toEqual(['bugFix', 'build-ci']);
     expect(ref.ghostSuffix).toBe('gFix');
   });
+
+  it('supports pick, reword, squash, fixup, and drop in interactive rebase', () => {
+    const w0 = runSequence(createInitialWorld(), [
+      'git switch -c feat',
+      'git commit -m "feat: base"',
+      'git commit -m "wip: tweak"',
+      'git commit -m "wip: typo"',
+      'git commit -m "debug: remove me"',
+    ]);
+
+    const res = applyInteractiveRebase(
+      w0,
+      'C1',
+      [
+        { commitId: 'C2', action: 'reword', message: 'feat: polished feature' },
+        { commitId: 'C3', action: 'squash' },
+        { commitId: 'C4', action: 'fixup' },
+        { commitId: 'C5', action: 'drop' },
+      ],
+      'feat',
+      'en'
+    );
+
+    expect(res.ok).toBe(true);
+    const headId = res.world.local.branches.feat.target;
+    expect(headId).toBe("C2'");
+    const headCommit = res.world.local.commits[headId];
+    expect(headCommit.parents).toEqual(['C1']);
+    expect(headCommit.message).toBe('feat: polished feature + wip: tweak');
+    expect(res.output[1].text).toContain('2 squashed');
+  });
 });

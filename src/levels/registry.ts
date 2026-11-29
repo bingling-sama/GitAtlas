@@ -18,6 +18,7 @@ import { chapter4Mixed } from './main/chapter4Mixed';
 import { chapter5Advanced } from './main/chapter5Advanced';
 import { chapter8Modern } from './modern/chapter8Modern';
 import { chapter9Workspace } from './modern/chapter9Workspace';
+import { chapter10Debug } from './modern/chapter10Debug';
 import { chapter6PushPull } from './remote/chapter6PushPull';
 import { chapter7AdvancedRemote } from './remote/chapter7AdvancedRemote';
 import type { BuiltLevelWorlds, ChapterDefinition, LevelDefinition, LevelStep } from './schema';
@@ -32,6 +33,7 @@ export const ALL_CHAPTERS: ChapterDefinition[] = [
   chapter7AdvancedRemote,
   chapter8Modern,
   chapter9Workspace,
+  chapter10Debug,
 ];
 
 export const ALL_LEVELS: LevelDefinition[] = ALL_CHAPTERS.flatMap((c) => c.levels);
@@ -108,7 +110,7 @@ export function runLevelSteps(
       const res = applyInteractiveRebase(
         curr,
         resolved.commitId,
-        step.picks,
+        step.instructions ?? step.picks ?? [],
         step.sourceBranch ?? null
       );
       if (!res.ok) {

@@ -1180,11 +1180,11 @@ function handleRebase(world: WorldState, parsed: ParsedCommand, locale: Locale):
   };
 }
 
-/** Completes an interactive rebase (`git rebase -i`) after the user reorders/drops commits in the modal */
+/** Completes an interactive rebase (`git rebase -i`) after the user reorders/drops/squashes/rewords commits in the modal */
 export function applyInteractiveRebase(
   world: WorldState,
   ontoCommitId: string,
-  selectedCommitIds: string[],
+  selected: string[] | import('./types').InteractiveRebaseInstruction[],
   sourceBranch: string | null,
   locale: Locale = 'zh'
 ): ExecutionResult {
@@ -1196,19 +1196,76 @@ export function applyInteractiveRebase(
     repo.head = { type: 'branch', ref: sourceBranch };
   }
 
+  const instructions: import('./types').InteractiveRebaseInstruction[] = selected.map((item) =>
+    typeof item === 'string' ? { commitId: item, action: 'pick' } : item
+  );
+
   let cursor = ontoCommitId;
   const createdIds: string[] = [];
+  let squashCount = 0;
 
-  for (const cid of selectedCommitIds) {
-    const original = repo.commits[cid];
+  for (const inst of instructions) {
+    if (inst.action === 'drop') continue;
+    const original = repo.commits[inst.commitId];
     if (!original) continue;
-    const copiedId = nextCopiedCommitId(repo, cid);
+
+    const canSquash =
+      (inst.action === 'squash' || inst.action === 'fixup') && createdIds.length > 0;
+
+    if (canSquash) {
+      const targetId = createdIds[createdIds.length - 1];
+      const targetNode = repo.commits[targetId];
+      if (targetNode) {
+        const origParentTree = original.parents[0] ? repo.commits[original.parents[0]]?.tree : undefined;
+        if (original.tree && targetNode.tree) {
+          targetNode.tree = merge3WayTrees(
+            origParentTree,
+            targetNode.tree,
+            original.tree,
+            targetId,
+            inst.commitId
+          ).tree;
+        }
+        if (inst.action === 'squash') {
+          const customMsg = inst.message?.trim();
+          if (customMsg) {
+            targetNode.message = customMsg;
+          } else if (original.message) {
+            targetNode.message = targetNode.message
+              ? `${targetNode.message} + ${original.message}`
+              : original.message;
+          }
+        }
+        squashCount += 1;
+      }
+      continue;
+    }
+
+    const copiedId = nextCopiedCommitId(repo, inst.commitId);
+    const origParentTree = original.parents[0] ? repo.commits[original.parents[0]]?.tree : undefined;
+    const prevTree = repo.commits[cursor]?.tree;
+    const rebasedTree =
+      original.tree && prevTree
+        ? merge3WayTrees(origParentTree, prevTree, original.tree, cursor, inst.commitId).tree
+        : prevTree;
+
+    const finalMessage =
+      inst.action === 'reword' && inst.message?.trim()
+        ? inst.message.trim()
+        : original.message;
+
     createCommitOnRepo(repo, [cursor], {
       idOverride: copiedId,
-      message: original.message,
-      originId: original.originId ?? cid,
+      message: finalMessage,
+      tree: rebasedTree,
+      originId: original.originId ?? inst.commitId,
     });
-    events.push({ type: 'COMMIT_COPIED', repo: 'local', fromCommitId: cid, newCommitId: copiedId });
+    events.push({
+      type: 'COMMIT_COPIED',
+      repo: 'local',
+      fromCommitId: inst.commitId,
+      newCommitId: copiedId,
+    });
     createdIds.push(copiedId);
     cursor = copiedId;
   }
@@ -1226,7 +1283,12 @@ export function applyInteractiveRebase(
         kind: 'note',
         text:
           createdIds.length > 0
-            ? t(locale, 'engine.rebaseInteractiveDoneNote', { ids: createdIds.join(' -> ') })
+            ? squashCount > 0
+              ? t(locale, 'engine.rebaseInteractiveSquashedNote', {
+                  ids: createdIds.join(' -> '),
+                  count: squashCount,
+                })
+              : t(locale, 'engine.rebaseInteractiveDoneNote', { ids: createdIds.join(' -> ') })
             : t(locale, 'engine.rebaseInteractiveDroppedNote', { ontoId: ontoCommitId }),
       },
     ],

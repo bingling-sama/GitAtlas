@@ -83,7 +83,7 @@ export const chapter3Move: ChapterDefinition = {
           body: '在整理提交准备提 PR 时，经常需要删掉临时调试提交并调整提交顺序。执行 git rebase -i HEAD~4 会弹出可视化编辑器让你直观勾选与排序。',
           commandExample: 'git rebase -i HEAD~4',
           realGitNote:
-            '本工作台用可视化弹窗且“上新下旧”与画布对齐，仅演示 pick / drop。真实 Git 执行 rebase -i 会在终端编辑器（Vim/Nano/VS Code）打开纯文本待办清单，列表顺序恰好相反（上旧下新，自上而下重放），且还支持 squash/fixup（合并提交）、reword（改说明）、edit（暂停修改文件）等指令。',
+            '本工作台用可视化弹窗且“上新下旧”与画布对齐，支持 pick / reword / squash / fixup / drop。真实 Git 执行 rebase -i 会在终端编辑器（Vim/Nano/VS Code）打开纯文本待办清单，列表顺序恰好相反（上旧下新，自上而下重放），还额外支持 edit（暂停修改文件）等指令。',
           note: '本关目标：基于 C1 进行交互式变基，丢弃 C3，并按 C2 -> C5 -> C4 的顺序重新排列提交。',
         },
       ],

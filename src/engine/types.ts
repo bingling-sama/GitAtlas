@@ -80,6 +80,15 @@ export type SystemAction =
   | { type: 'RUN_MATRIX' }
   | { type: 'RUN_SL' };
 
+export type InteractiveRebaseAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop';
+
+export interface InteractiveRebaseInstruction {
+  commitId: string;
+  action: InteractiveRebaseAction;
+  /** Custom commit message when action is 'reword' or 'squash' */
+  message?: string;
+}
+
 export interface InteractiveRebaseEntry {
   commitId: string;
   message?: string;

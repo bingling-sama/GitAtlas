@@ -1,5 +1,5 @@
 import type { CompareOptions } from '@/engine/comparator';
-import type { WorldState } from '@/engine/types';
+import type { InteractiveRebaseInstruction, WorldState } from '@/engine/types';
 import type { ShellState } from '@/engine/vfs';
 
 export type LevelStep =
@@ -7,7 +7,8 @@ export type LevelStep =
   | {
       type: 'interactive-rebase';
       onto: string;
-      picks: string[];
+      picks?: string[];
+      instructions?: InteractiveRebaseInstruction[];
       sourceBranch?: string | null;
     }
   | {

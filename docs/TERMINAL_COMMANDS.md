@@ -20,7 +20,7 @@ GitAtlas 左侧终端支持完整的 **Git 命令集**、**Unix 虚拟文件系�
 | 命令 | 说明 |
 | :--- | :--- |
 | `git merge [--no-ff] [--abort] <branch>` | 真实三路合并；遇同文件同行冲突时生成冲突标记并进入 `MERGING` 状态 |
-| `git rebase [-i] <target> [branch]` | 变基重写历史；`-i` 打开可视化交互式 Rebase 弹窗（pick/drop/重排） |
+| `git rebase [-i] <target> [branch]` | 变基重写历史；`-i` 打开可视化交互式 Rebase 弹窗（支持 pick / reword / squash / fixup / drop 与重排） |
 | `git cherry-pick <ref...>` | 摘取一个或多个指定提交应用到当前 `HEAD` |
 | `git reset [--soft\|--mixed\|--hard] <ref>` | 按真实三区语义回退 `HEAD`、暂存区与工作区 |
 | `git revert <ref>` | 生成反向提交安全撤销公共历史 |

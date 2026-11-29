@@ -1226,15 +1226,20 @@ function executeSingleStage(
 
   // 1. Git commands (working tree extensions + commit-tree sync + conflict resolution + core DAG engine)
   if (prog === "git") {
+    const withSubcmd = (res: StageResult): StageResult =>
+      (res.ok || res.shell.pendingOp) && !res.executedGitSubcmd && parsed.subcommand
+        ? { ...res, executedGitSubcmd: parsed.subcommand }
+        : res;
+
     const wtRes = handleWorkingTreeGit(world, shell, parsed, locale);
-    if (wtRes) return wtRes;
+    if (wtRes) return withSubcmd(wtRes);
 
     if (parsed.subcommand === "commit") {
-      return handleTreeAwareCommit(world, shell, parsed, expanded, locale);
+      return withSubcmd(handleTreeAwareCommit(world, shell, parsed, expanded, locale));
     }
 
     if (parsed.subcommand === "merge") {
-      return handleTreeAwareMerge(world, shell, parsed, expanded, locale);
+      return withSubcmd(handleTreeAwareMerge(world, shell, parsed, expanded, locale));
     }
 
     const gitRes = executeCommand(world, expanded, locale);

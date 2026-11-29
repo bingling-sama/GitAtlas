@@ -10,6 +10,7 @@ import { executeShellLine } from '@/engine/shellEngine';
 import type {
   AnimationEvent,
   CommandOutputLine,
+  InteractiveRebaseInstruction,
   InteractiveRebaseRequest,
   WorldState,
 } from '@/engine/types';
@@ -17,6 +18,7 @@ import {
   cloneShellState,
   createInitialShellState,
   ensureParentDirs,
+  getHeadTree,
   type ShellState,
 } from '@/engine/vfs';
 import { getLocalizedLevel, t, useLocaleStore, type Locale } from '@/i18n';
@@ -77,7 +79,7 @@ interface WorkspaceState {
   enterSandbox: () => void;
   runCommand: (raw: string) => void;
   interruptLine: (partialInput: string) => void;
-  confirmInteractiveRebase: (selectedCommitIds: string[]) => void;
+  confirmInteractiveRebase: (selected: string[] | InteractiveRebaseInstruction[]) => void;
   cancelInteractiveRebase: () => void;
   saveEditorFile: (filePath: string, content: string) => void;
   closeEditor: () => void;
@@ -861,17 +863,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       });
     },
 
-    confirmInteractiveRebase: (selectedCommitIds: string[]) => {
+    confirmInteractiveRebase: (selected: string[] | InteractiveRebaseInstruction[]) => {
       const state = get();
       const locale = currentLocale();
       if (!state.pendingRebase) return;
       const res = applyInteractiveRebase(
         state.world,
         state.pendingRebase.ontoCommitId,
-        selectedCommitIds,
+        selected,
         state.pendingRebase.sourceBranch,
         locale
       );
+      const nextShell = cloneShellState(state.shell);
+      const nextHeadTree = getHeadTree(res.world);
+      if (Object.keys(nextHeadTree).length > 0) {
+        nextShell.files = { ...nextHeadTree };
+        nextShell.committedFiles = { ...nextHeadTree };
+        nextShell.stagedFiles = {};
+      }
       const prompt = getPromptDescriptor(state.world);
       const nextSteps = state.stepCount + 1;
       const nextExecuted = Array.from(new Set([...state.executedSubcommands, 'rebase']));
@@ -889,11 +898,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         nextExecuted,
         [...state.terminalEntries, rebaseEntry],
         locale,
-        res.events
+        res.events,
+        nextShell
       );
 
       set({
         world: res.world,
+        shell: nextShell,
         undoStack: [...state.undoStack, { world: state.world, shell: state.shell }],
         stepCount: nextSteps,
         executedSubcommands: nextExecuted,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowDown, ArrowUp, Check, Trash } from 'lucide';
+import { ArrowDown, ArrowUp, Trash } from 'lucide';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,13 +12,43 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { AppIcon } from '@/components/ui/morph-icon';
+import type { InteractiveRebaseAction, InteractiveRebaseInstruction } from '@/engine/types';
 import { useI18n } from '@/i18n';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 interface EditableItem {
   commitId: string;
   message?: string;
-  picked: boolean;
+  editedMessage: string;
+  action: InteractiveRebaseAction;
+}
+
+const ACTION_BADGE_STYLES: Record<InteractiveRebaseAction, string> = {
+  pick: 'bg-green text-[#fffdf6]',
+  reword: 'bg-ink-you text-[#fffdf6]',
+  squash: 'bg-marker text-[#fffdf6]',
+  fixup: 'bg-[#8f6fd6] text-[#fffdf6]',
+  drop: 'bg-pencil-mark text-[#fffdf6]',
+};
+
+/** Ensure the oldest non-dropped commit (closest to bottom) is never squash/fixup */
+function normalizeActions(list: EditableItem[]): EditableItem[] {
+  let oldestActiveIdx = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].action !== 'drop') {
+      oldestActiveIdx = i;
+      break;
+    }
+  }
+  if (
+    oldestActiveIdx !== -1 &&
+    (list[oldestActiveIdx].action === 'squash' || list[oldestActiveIdx].action === 'fixup')
+  ) {
+    return list.map((item, idx) =>
+      idx === oldestActiveIdx ? { ...item, action: 'pick' } : item
+    );
+  }
+  return list;
 }
 
 export function InteractiveRebaseModal() {
@@ -36,7 +66,8 @@ export function InteractiveRebaseModal() {
         [...pendingRebase.entries].reverse().map((e) => ({
           commitId: e.commitId,
           message: e.message,
-          picked: true,
+          editedMessage: e.message ?? '',
+          action: 'pick',
         }))
       );
     }
@@ -48,33 +79,61 @@ export function InteractiveRebaseModal() {
     const copy = [...items];
     const [removed] = copy.splice(idx, 1);
     copy.splice(target, 0, removed);
-    setItems(copy);
+    setItems(normalizeActions(copy));
   };
 
-  const togglePick = (idx: number) => {
+  const setAction = (idx: number, action: InteractiveRebaseAction) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, picked: !item.picked } : item))
+      normalizeActions(prev.map((item, i) => (i === idx ? { ...item, action } : item)))
+    );
+  };
+
+  const setEditedMessage = (idx: number, value: string) => {
+    setItems((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, editedMessage: value } : item))
     );
   };
 
   const handleConfirm = () => {
     // Convert visual top-to-bottom order back to chronological bottom-to-top replay order for Git engine
-    const selected = [...items]
-      .reverse()
-      .filter((i) => i.picked)
-      .map((i) => i.commitId);
-    confirmInteractiveRebase(selected);
+    const instructions: InteractiveRebaseInstruction[] = [...items].reverse().map((i) => ({
+      commitId: i.commitId,
+      action: i.action,
+      message: i.action === 'reword' ? i.editedMessage.trim() || i.message : undefined,
+    }));
+    confirmInteractiveRebase(instructions);
   };
 
-  // Compute 1-based replay step order (bottom-most picked item is #1, top-most is #N)
-  const replayStepMap = new Map<string, number>();
-  let stepNum = 0;
+  // Determine the oldest active commit index (cannot be squash/fixup because nothing precedes it)
+  let oldestActiveIdx = -1;
   for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i].picked) {
-      stepNum += 1;
-      replayStepMap.set(items[i].commitId, stepNum);
+    if (items[i].action !== 'drop') {
+      oldestActiveIdx = i;
+      break;
     }
   }
+
+  // Compute 1-based replay step order (bottom-most pick/reword item is #1, squash/fixup shows ↳)
+  const replayStepMap = new Map<string, string>();
+  let stepNum = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const act = items[i].action;
+    if (act === 'drop') continue;
+    if (act === 'squash' || act === 'fixup') {
+      replayStepMap.set(items[i].commitId, '↳');
+    } else {
+      stepNum += 1;
+      replayStepMap.set(items[i].commitId, `#${stepNum}`);
+    }
+  }
+
+  const actionLabels: Record<InteractiveRebaseAction, string> = {
+    pick: t('rebase.pickTag'),
+    reword: t('rebase.rewordTag'),
+    squash: t('rebase.squashTag'),
+    fixup: t('rebase.fixupTag'),
+    drop: t('rebase.dropTag'),
+  };
 
   return (
     <Dialog
@@ -94,12 +153,17 @@ export function InteractiveRebaseModal() {
           (e.currentTarget as HTMLElement).focus();
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+          if (
+            e.key === 'Enter' &&
+            !(e.target instanceof HTMLButtonElement) &&
+            !(e.target instanceof HTMLInputElement) &&
+            !(e.target instanceof HTMLSelectElement)
+          ) {
             e.preventDefault();
             handleConfirm();
           }
         }}
-        className="sm:max-w-md font-sans focus:outline-none"
+        className="sm:max-w-lg font-sans focus:outline-none"
       >
         <DialogHeader>
           <Badge variant="default" size="sm" seed="rebase-tag" className="font-mono-tabular">
@@ -116,7 +180,7 @@ export function InteractiveRebaseModal() {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="-mx-1 px-1 space-y-2 max-h-72 overflow-y-auto py-1.5">
+        <div className="-mx-1 px-1 space-y-2 max-h-80 overflow-y-auto py-1.5">
           {/* Top HEAD indicator matching the DAG canvas orientation */}
           <div className="flex items-center justify-between px-1 text-[11px] font-mono-tabular text-pencil-text select-none">
             <span className="flex items-center gap-1.5">
@@ -128,74 +192,133 @@ export function InteractiveRebaseModal() {
 
           {items.map((item, idx) => {
             const step = replayStepMap.get(item.commitId);
+            const isDropped = item.action === 'drop';
+            const isSquashed = item.action === 'squash' || item.action === 'fixup';
+            const canSquashHere = oldestActiveIdx !== -1 && idx < oldestActiveIdx;
+
             return (
               <motion.div
                 key={item.commitId}
                 layout
                 transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-[3px] border transition-colors ${
-                  item.picked
-                    ? 'border-ink/70 bg-slip'
-                    : 'border-dashed border-pencil-mark bg-paper-shade/60 opacity-60 line-through'
+                className={`flex flex-col gap-1.5 px-3 py-2 rounded-[3px] border transition-colors ${
+                  isDropped
+                    ? 'border-dashed border-pencil-mark bg-paper-shade/60 opacity-60'
+                    : isSquashed
+                      ? 'border-marker/70 bg-slip/90'
+                      : 'border-ink/70 bg-slip'
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-5 text-center font-mono-tabular text-[11px] font-semibold text-pencil-text shrink-0">
-                    {step ? `#${step}` : '—'}
-                  </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-[3px] font-mono-tabular text-xs font-bold transition-colors shrink-0 ${
-                      item.picked
-                        ? 'bg-green text-[#fffdf6]'
-                        : 'bg-pencil-mark text-[#fffdf6]'
-                    }`}
-                  >
-                    {item.picked ? t('rebase.pickTag') : t('rebase.dropTag')}
-                  </span>
-                  <span className="font-mono-tabular text-xs font-bold text-ink shrink-0">
-                    {item.commitId}
-                  </span>
-                  {item.message && (
-                    <span className="text-xs text-ink-soft truncate">{item.message}</span>
-                  )}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-5 text-center font-mono-tabular text-[11px] font-semibold text-pencil-text shrink-0">
+                      {step ?? '—'}
+                    </span>
+
+                    <select
+                      aria-label={t('rebase.actionSelect')}
+                      value={item.action}
+                      onChange={(e) => setAction(idx, e.target.value as InteractiveRebaseAction)}
+                      className={`px-1.5 py-0.5 rounded-[3px] font-mono-tabular text-xs font-bold transition-colors shrink-0 cursor-pointer border-0 outline-none ${ACTION_BADGE_STYLES[item.action]}`}
+                    >
+                      <option value="pick" className="bg-slip text-ink">
+                        {actionLabels.pick}
+                      </option>
+                      <option value="reword" className="bg-slip text-ink">
+                        {actionLabels.reword}
+                      </option>
+                      <option
+                        value="squash"
+                        disabled={!canSquashHere}
+                        className="bg-slip text-ink"
+                      >
+                        {actionLabels.squash}
+                      </option>
+                      <option
+                        value="fixup"
+                        disabled={!canSquashHere}
+                        className="bg-slip text-ink"
+                      >
+                        {actionLabels.fixup}
+                      </option>
+                      <option value="drop" className="bg-slip text-ink">
+                        {actionLabels.drop}
+                      </option>
+                    </select>
+
+                    <span
+                      className={`font-mono-tabular text-xs font-bold text-ink shrink-0 ${
+                        isDropped ? 'line-through' : ''
+                      }`}
+                    >
+                      {item.commitId}
+                    </span>
+                    {item.message && (
+                      <span
+                        className={`text-xs text-ink-soft truncate ${
+                          isDropped ? 'line-through' : ''
+                        }`}
+                      >
+                        {item.message}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => move(idx, -1)}
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                      title={t('rebase.moveUp')}
+                      aria-label={t('rebase.moveUp')}
+                    >
+                      <AppIcon icon={ArrowUp} size={14} className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === items.length - 1}
+                      onClick={() => move(idx, 1)}
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
+                      title={t('rebase.moveDown')}
+                      aria-label={t('rebase.moveDown')}
+                    >
+                      <AppIcon icon={ArrowDown} size={14} className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAction(idx, isDropped ? 'pick' : 'drop')}
+                      className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
+                      title={isDropped ? t('rebase.pick') : t('rebase.drop')}
+                      aria-label={isDropped ? t('rebase.pick') : t('rebase.drop')}
+                    >
+                      <AppIcon
+                        icon={Trash}
+                        spring="bouncy"
+                        size={14}
+                        className={`size-3.5 ${isDropped ? 'text-pencil-text' : 'text-red'}`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => move(idx, -1)}
-                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
-                    title={t('rebase.moveUp')}
-                    aria-label={t('rebase.moveUp')}
-                  >
-                    <AppIcon icon={ArrowUp} size={14} className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === items.length - 1}
-                    onClick={() => move(idx, 1)}
-                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform disabled:opacity-30 text-ink cursor-pointer"
-                    title={t('rebase.moveDown')}
-                    aria-label={t('rebase.moveDown')}
-                  >
-                    <AppIcon icon={ArrowDown} size={14} className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => togglePick(idx)}
-                    className="min-w-6 min-h-6 inline-flex items-center justify-center rounded hover:bg-ink/10 active:scale-90 transition-transform cursor-pointer"
-                    title={item.picked ? t('rebase.drop') : t('rebase.pick')}
-                    aria-label={item.picked ? t('rebase.drop') : t('rebase.pick')}
-                  >
-                    <AppIcon
-                      icon={item.picked ? Trash : Check}
-                      spring="bouncy"
-                      size={14}
-                      className={`size-3.5 ${item.picked ? 'text-red' : 'text-green'}`}
+                {item.action === 'reword' && (
+                  <div className="pl-7 pr-1">
+                    <input
+                      type="text"
+                      value={item.editedMessage}
+                      onChange={(e) => setEditedMessage(idx, e.target.value)}
+                      placeholder={t('rebase.rewordPlaceholder')}
+                      className="w-full px-2 py-1 text-xs font-mono-tabular rounded-[3px] border border-ink-you/60 bg-paper text-ink placeholder:text-pencil-text focus:outline-none focus:border-ink-you"
                     />
-                  </button>
-                </div>
+                  </div>
+                )}
+
+                {isSquashed && (
+                  <div className="pl-7 text-[11px] font-mono-tabular text-marker">
+                    {t('rebase.squashHint')}
+                  </div>
+                )}
               </motion.div>
             );
           })}

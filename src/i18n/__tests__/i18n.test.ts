@@ -26,7 +26,8 @@ describe('i18n Completeness & Bilingual Audit', () => {
     }
   });
 
-  it('provides English translations for all 9 chapters', () => {
+  it('provides English translations for all 10 chapters', () => {
+    expect(ALL_CHAPTERS.length).toBe(10);
     for (const ch of ALL_CHAPTERS) {
       expect(CHAPTERS_EN[ch.id], `Missing English chapter translation for ${ch.id}`).toBeDefined();
       const localized = getLocalizedChapter(ch, 'en');
@@ -35,8 +36,8 @@ describe('i18n Completeness & Bilingual Audit', () => {
     }
   });
 
-  it('provides complete English translations for all 43 built-in levels', () => {
-    expect(ALL_LEVELS.length).toBe(43);
+  it('provides complete English translations for all 49 built-in levels', () => {
+    expect(ALL_LEVELS.length).toBe(49);
     for (const level of ALL_LEVELS) {
       expect(LEVELS_EN[level.id], `Missing English level translation for ${level.id}`).toBeDefined();
       const enLevel = getLocalizedLevel(level, 'en');

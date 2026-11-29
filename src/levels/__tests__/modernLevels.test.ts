@@ -12,9 +12,9 @@ import type { LevelDefinition } from '../schema';
 const MODERN_LEVELS = ALL_CHAPTERS.filter((c) => c.track === 'modern').flatMap((c) => c.levels);
 
 describe('Modern Extensions Track & Custom Level Builder Verification', () => {
-  it('registers all 9 modern & workspace levels (43 total built-in levels)', () => {
-    expect(MODERN_LEVELS.length).toBe(9);
-    expect(ALL_LEVELS.length).toBe(43);
+  it('registers all 15 modern, workspace & debug levels (49 total built-in levels)', () => {
+    expect(MODERN_LEVELS.length).toBe(15);
+    expect(ALL_LEVELS.length).toBe(49);
   });
 
   for (const level of MODERN_LEVELS) {

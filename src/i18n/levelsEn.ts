@@ -43,11 +43,15 @@ export const CHAPTERS_EN: Record<string, ChapterTranslation> = {
   },
   'modern-workflow': {
     title: 'Modern Git Workflows',
-    subtitle: 'git switch, wrong-branch rescue, hotfixes, and PR rebasing',
+    subtitle: 'git switch, --no-ff, wrong-branch rescue, hotfixes, squash & PR rebasing',
   },
   'workspace-practice': {
     title: 'Working Tree & Conflict Lab',
-    subtitle: 'Selective staging, reset modes, stash rescue, 3-way merge conflicts & reflog recovery',
+    subtitle: 'Selective staging, restore, reset modes, stash, conflict abort & reflog recovery',
+  },
+  'debug-forensics': {
+    title: 'Debugging & History Forensics',
+    subtitle: 'Track down buggy commits with git blame, log, and binary-search bisect',
   },
 };
 
@@ -256,7 +260,7 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
         body: 'Before opening a PR, you often want to drop temporary debug commits and tidy commit order. Running git rebase -i HEAD~4 opens our visual rebase checklist.',
         commandExample: 'git rebase -i HEAD~4',
         realGitNote:
-          'Our visual dialog displays newest commits on top (matching the DAG) with pick/drop only. In real Git, rebase -i opens a plain-text todo list in your editor (Vim/Nano/VS Code) in reverse order (oldest at top, replayed top-to-bottom), and also supports squash/fixup (combine commits), reword (edit message), and edit (pause to amend files).',
+          'Our visual dialog displays newest commits on top (matching the DAG) and supports pick, reword, squash, fixup, and drop. In real Git, rebase -i opens a plain-text todo list in your editor (Vim/Nano/VS Code) in reverse order (oldest at top, replayed top-to-bottom), and also supports edit (pause to amend files).',
         note: 'Objective: Interactive rebase onto C1—drop C3 and reorder the remaining commits as C2 -> C5 -> C4.',
       },
     ],
@@ -858,6 +862,117 @@ export const LEVELS_EN: Record<string, LevelTranslation> = {
     hints: [
       'Run `git reflog` to find the stranded commit ID (`C2`).',
       'Run `git reset --hard C2` to bring both main and src/app.ts back!',
+    ],
+  },
+  'modern-noff': {
+    title: 'Preserve Feature Topology: git merge --no-ff',
+    subtitle: 'Disable fast-forward to record a 2-parent merge commit marking the feature boundary',
+    introSlides: [
+      {
+        title: 'Why Disable Fast-Forward?',
+        body: 'When main has no new commits, plain `git merge feat/pay` fast-forwards into a flat line, erasing the visual boundary of the feature branch. Adding `--no-ff` forces a 2-parent merge commit so the feature history stays grouped and easy to revert as a unit.',
+        commandExample: 'git merge --no-ff feat/pay',
+        realGitNote:
+          'GitHub’s "Create a merge commit" option and Git Flow both rely on `--no-ff`. In real Git, reverting a merge commit later requires `git revert -m 1 <merge-commit>` to specify the mainline parent.',
+        note: 'Objective: On main, merge feat/pay using `--no-ff` to create a merge diamond with a green merge edge.',
+      },
+    ],
+    hints: [
+      'Make sure HEAD is on `main`.',
+      'Run `git merge --no-ff feat/pay` (plain `git merge feat/pay` would fast-forward into a straight line).',
+    ],
+  },
+  'modern-squash': {
+    title: 'Squash Noisy Commits (Rebase Squash)',
+    subtitle: 'Combine WIP commits into one clean commit with interactive rebase squash/fixup before opening a PR',
+    introSlides: [
+      {
+        title: 'Clean Up Before Opening a PR: Squash',
+        body: 'Feature branches often accumulate noisy commits like "wip: tweak styles" or "wip: fix typo". Run `git rebase -i HEAD~3` and mark the upper WIP commits as `squash` or `fixup` to fold them cleanly into the base commit C2!',
+        commandExample: 'git rebase -i HEAD~3',
+        realGitNote:
+          'In real Git, `squash` (s) combines changes and opens an editor to merge commit messages, whereas `fixup` (f) folds changes silently and discards the extra commit message. You can also set the bottom commit to `reword` (r) to polish its title.',
+        note: 'Objective: Run `git rebase -i HEAD~3`, keep C2, and squash or fixup C3 and C4 into C2 so feat/search has a single clean commit.',
+      },
+    ],
+    hints: [
+      'Run `git rebase -i HEAD~3` (or `git rebase -i C1`) to open the interactive rebase modal.',
+      'Keep C2 at the bottom as `pick` (or `reword`), change C3 and C4 to `squash` or `fixup`, and click Apply Rebase!',
+    ],
+  },
+  'work-restore': {
+    title: 'Undo Before Committing: git restore',
+    subtitle: 'Unstage an accidental file with restore --staged and discard working-tree noise with restore',
+    introSlides: [
+      {
+        title: 'Modern Unstage & Discard: git restore',
+        body: 'Oops—`.env.local` was accidentally staged with `git add`, and `README.md` has unwanted garbage edits! Run `git restore --staged .env.local` to unstage it (keeping the file on disk), `git restore README.md` to revert working-tree edits, then commit `src/app.ts` cleanly!',
+        commandExample: 'git restore --staged .env.local && git restore README.md',
+        realGitNote:
+          'Introduced alongside `git switch` in Git 2.23, `git restore` replaces the confusing `git reset HEAD <file>` and `git checkout -- <file>`. Be careful: `git restore <file>` permanently discards uncommitted edits in the working tree—check `git diff` first!',
+        note: 'Objective: Unstage `.env.local`, restore `README.md` to HEAD, and commit `src/app.ts` as C2.',
+      },
+    ],
+    hints: [
+      'Run `git status` first to inspect staged vs unstaged files.',
+      'Unstage the secret file: `git restore --staged .env.local`.',
+      'Discard edits in README: `git restore README.md`, then run `git commit -m "fix: clean commit"`!',
+    ],
+  },
+  'work-abort': {
+    title: 'Safe Retreat: git merge --abort',
+    subtitle: 'Abort an unexpected merge conflict cleanly and cherry-pick only the standalone fix',
+    introSlides: [
+      {
+        title: 'When a Merge Blows Up, Abort First!',
+        body: 'Trying `git merge legacy` into main hits a conflict in `src/version.ts` from legacy commit C2—when all you really wanted was the standalone hotfix in C3! Run `git merge --abort` to restore the pre-merge state cleanly, then `git cherry-pick C3` to bring in just the fix!',
+        commandExample: 'git merge legacy  →  git merge --abort  →  git cherry-pick C3',
+        realGitNote:
+          'In real-world Git, `git merge --abort`, `git rebase --abort`, and `git cherry-pick --abort` are your emergency eject buttons whenever conflicts are larger than expected, restoring both working tree and index cleanly.',
+        note: 'Objective: Trigger the conflict with `git merge legacy`, safely retreat with `git merge --abort`, then apply C3 with `git cherry-pick C3`.',
+      },
+    ],
+    hints: [
+      'Step 1: Run `git merge legacy` to trigger the conflict in `src/version.ts` (`|MERGING`).',
+      'Step 2: Run `git merge --abort` to cancel the merge and restore a clean working tree.',
+      'Step 3: Run `git cherry-pick C3` to cleanly apply the standalone hotfix!',
+    ],
+  },
+  'debug-1': {
+    title: 'Code Detective: git blame & Revert',
+    subtitle: 'Trace the exact commit behind a buggy line and safely revert it',
+    introSlides: [
+      {
+        title: 'Who Introduced This Bug?',
+        body: 'Production checkout is computing a negative tax rate in `src/app.ts`! Run `git blame src/app.ts` (optionally with `git log --oneline` or `git show`) to pinpoint the exact commit that added the buggy line, then run `git revert` on that commit while keeping newer features intact!',
+        commandExample: 'git blame src/app.ts  →  git revert C3',
+        realGitNote:
+          'In real Git, `git blame` prints short hashes, authors, timestamps, and line numbers. Use `-L 10,20` to inspect a line range and `-w` to ignore whitespace-only formatting commits.',
+        note: 'Objective: Use `git blame src/app.ts` to identify the culprit commit (C3), then run `git revert C3`.',
+      },
+    ],
+    hints: [
+      'Run `git blame src/app.ts` and check the commit ID next to `BUG: negative tax`.',
+      'Once you spot `C3`, run `git revert C3` to create a safe reverse commit!',
+    ],
+  },
+  'debug-2': {
+    title: 'Binary-Search Hunt: git bisect',
+    subtitle: 'Use interactive git bisect to narrow down the exact bug-introducing commit in O(log N) steps',
+    introSlides: [
+      {
+        title: 'Finding a Needle in Commit History',
+        body: 'Commit C1 is known good, while HEAD (C7) is broken (`src/calc.ts` contains `BUG_INTRODUCED`). Instead of checking commits one by one, start `git bisect`! Git automatically checks out the midpoint commit—inspect `cat src/calc.ts` and mark `git bisect good` or `git bisect bad` until the culprit is found.',
+        commandExample: 'git bisect start && git bisect bad HEAD && git bisect good C1',
+        realGitNote:
+          'With an automated test script in real Git, you can run `git bisect run npm test` (exit 0 = good, non-zero = bad) to pinpoint a bug across 1,000 commits in ~10 steps automatically. Always run `git bisect reset` afterwards to return to your branch.',
+        note: 'Objective: Use `git bisect` to locate the commit that introduced `BUG_INTRODUCED` (C4), run `git bisect reset`, and fix it with `git revert C4`!',
+      },
+    ],
+    hints: [
+      'Step 1: Start bisecting: `git bisect start` → `git bisect bad HEAD` → `git bisect good C1`.',
+      'Step 2: At each midpoint checkout, run `cat src/calc.ts`—if `BUG_INTRODUCED` appears run `git bisect bad`, otherwise `git bisect good`.',
+      'Step 3: Once C4 is identified, run `git bisect reset` to return to `main`, then `git revert C4`!',
     ],
   },
 };
