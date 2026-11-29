@@ -115,7 +115,7 @@ export const chapter7AdvancedRemote: ChapterDefinition = {
       order: 3,
       title: '远程追踪 (Remote Tracking)',
       subtitle: '自定义本地分支与远程分支的上下游绑定关系',
-      optimalSteps: 3,
+      optimalSteps: 4,
       hasRemote: true,
       setupSteps: ['git fakeTeamwork'],
       goalSteps: [

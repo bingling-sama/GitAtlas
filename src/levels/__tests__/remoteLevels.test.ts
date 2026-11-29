@@ -55,6 +55,10 @@ describe('Remote Track — All 16 Levels & Safety Protections Verification', () 
         finalCheck.matched,
         `${level.id} solution failed comparison: ${finalCheck.reason ?? 'unknown'}`
       ).toBe(true);
+      expect(
+        level.solutionSteps.length,
+        `${level.id} optimalSteps (${level.optimalSteps}) should cover official solutionSteps (${level.solutionSteps.length})`
+      ).toBeLessThanOrEqual(level.optimalSteps);
     });
   }
 });
