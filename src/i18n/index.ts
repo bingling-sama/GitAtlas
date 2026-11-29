@@ -40,6 +40,23 @@ export function getLocalizedChapter(chapter: ChapterDefinition, locale: Locale):
 
 export function getLocalizedLevel(level: LevelDefinition, locale: Locale): LevelDefinition {
   if (locale === 'zh') return level;
+  const inlineEn = level.i18n?.en;
+  if (inlineEn) {
+    return {
+      ...level,
+      title: inlineEn.title,
+      subtitle: inlineEn.subtitle,
+      introSlides: inlineEn.introSlides,
+      hints: inlineEn.hints,
+      challenge: level.challenge
+        ? {
+            ...level.challenge,
+            acceptanceCriteria:
+              inlineEn.acceptanceCriteria ?? level.challenge.acceptanceCriteria,
+          }
+        : undefined,
+    };
+  }
   const tr = LEVELS_EN[level.id];
   if (!tr) return level;
   return {

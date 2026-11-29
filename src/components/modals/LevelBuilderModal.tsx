@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CirclePlus, CodeXml, Copy, Play, Wrench } from 'lucide';
+import { Check, CirclePlus, CodeXml, Copy, FileCode2, Play, Wrench } from 'lucide';
 import { MiniDagSvg } from '@/components/canvas/MiniDagSvg';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { compareWorlds } from '@/engine/comparator';
 import { useI18n } from '@/i18n';
 import { buildLevelWorlds } from '@/levels/registry';
-import type { LevelDefinition } from '@/levels/schema';
+import type { ChallengeDifficulty, LevelDefinition } from '@/levels/schema';
 import { useCustomLevelsStore } from '@/store/useCustomLevelsStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -47,11 +47,15 @@ export function LevelBuilderModal() {
   const [hasRemote, setHasRemote] = useState(false);
   const [compareHead, setCompareHead] = useState(true);
   const [setupText, setSetupText] = useState(DEFAULT_SETUP);
+  const [shellSetupText, setShellSetupText] = useState('');
   const [goalText, setGoalText] = useState(DEFAULT_GOAL);
   const [hintText, setHintText] = useState(() => t('builder.defaultHint'));
+  const [difficulty, setDifficulty] = useState<ChallengeDifficulty>('intermediate');
+  const [authorHandle, setAuthorHandle] = useState('');
   const [jsonInput, setJsonInput] = useState('');
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPr, setCopiedPr] = useState(false);
 
   // Refresh default template text when opening modal in another locale if untouched
   useEffect(() => {
@@ -79,10 +83,15 @@ export function LevelBuilderModal() {
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
+    const setupShellSteps = shellSetupText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const goalSteps = goalText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
+    const cleanHandle = authorHandle.trim().replace(/^@/, '');
 
     return {
       id: `custom-${Date.now()}`,
@@ -93,11 +102,19 @@ export function LevelBuilderModal() {
       optimalSteps: Math.max(1, goalSteps.length),
       hasRemote,
       setupSteps,
+      ...(setupShellSteps.length > 0 ? { setupShellSteps } : {}),
       goalSteps,
       solutionSteps: goalSteps,
       compareOptions: {
         compareHead,
         compareRemote: hasRemote,
+        ...(setupShellSteps.length > 0 ? { requireCleanWorkingTree: true } : {}),
+      },
+      challenge: {
+        difficulty,
+        tags: hasRemote ? ['workspace', 'remote'] : ['workspace'],
+        source: 'community',
+        ...(cleanHandle ? { author: { name: cleanHandle, github: cleanHandle } } : {}),
       },
       introSlides: [
         {
@@ -107,7 +124,19 @@ export function LevelBuilderModal() {
       ],
       hints: hintText.trim() ? [hintText.trim()] : [],
     };
-  }, [title, subtitle, hasRemote, compareHead, setupText, goalText, hintText, t]);
+  }, [
+    title,
+    subtitle,
+    hasRemote,
+    compareHead,
+    setupText,
+    shellSetupText,
+    goalText,
+    hintText,
+    difficulty,
+    authorHandle,
+    t,
+  ]);
 
   const previewResult = useMemo(() => {
     try {
@@ -170,6 +199,43 @@ export function LevelBuilderModal() {
     }
   };
 
+  const handleCopyPrTemplate = async () => {
+    const slug =
+      draftLevel.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'my-scenario';
+    const prObj: LevelDefinition = {
+      ...draftLevel,
+      id: `ch-${slug}`,
+      chapterId: 'challenges-community',
+      order: 100,
+      i18n: {
+        en: {
+          title: `${draftLevel.title} (EN)`,
+          subtitle: `${draftLevel.subtitle} (EN)`,
+          introSlides: draftLevel.introSlides.map((s) => ({
+            title: `${s.title} (EN)`,
+            body: `${s.body} (EN)`,
+          })),
+          hints: draftLevel.hints.length > 0 ? draftLevel.hints : ['Add English hint here.'],
+        },
+      },
+    };
+    const tsSource = `import type { LevelDefinition } from '../../schema';\n\nconst challenge: LevelDefinition = ${JSON.stringify(
+      prObj,
+      null,
+      2
+    )};\n\nexport default challenge;\n`;
+    try {
+      await navigator.clipboard.writeText(tsSource);
+      setCopiedPr(true);
+      window.setTimeout(() => setCopiedPr(false), 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
   return (
     <Dialog open={levelBuilderOpen} onOpenChange={setLevelBuilderOpen}>
       <DialogContent
@@ -190,22 +256,40 @@ export function LevelBuilderModal() {
               </DialogDescription>
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              seed="builder-copy"
-              onClick={handleCopyJson}
-              className="text-xs font-mono-tabular cursor-pointer"
-            >
-              <AppIcon
-                icon={copied ? Check : Copy}
-                spring="bouncy"
-                size={14}
-                className={`size-3.5 ${copied ? 'text-green' : ''}`}
-              />
-              <span>{copied ? t('builder.copiedJson') : t('builder.exportJson')}</span>
-            </Button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                seed="builder-copy"
+                onClick={handleCopyJson}
+                className="text-xs font-mono-tabular cursor-pointer"
+              >
+                <AppIcon
+                  icon={copied ? Check : Copy}
+                  spring="bouncy"
+                  size={14}
+                  className={`size-3.5 ${copied ? 'text-green' : ''}`}
+                />
+                <span>{copied ? t('builder.copiedJson') : t('builder.exportJson')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                seed="builder-copy-pr"
+                onClick={handleCopyPrTemplate}
+                className="text-xs font-mono-tabular cursor-pointer"
+              >
+                <AppIcon
+                  icon={copiedPr ? Check : FileCode2}
+                  spring="bouncy"
+                  size={14}
+                  className={`size-3.5 ${copiedPr ? 'text-green' : 'text-marker'}`}
+                />
+                <span>{copiedPr ? t('builder.copiedPr') : t('builder.exportPr')}</span>
+              </Button>
+            </div>
           </div>
         </DialogHeader>
 
@@ -292,6 +376,19 @@ export function LevelBuilderModal() {
 
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-ink-soft">
+                      {t('builder.shellSetupLabel')}
+                    </span>
+                    <textarea
+                      rows={3}
+                      value={shellSetupText}
+                      onChange={(e) => setShellSetupText(e.target.value)}
+                      placeholder={'echo "fix" >> src/app.ts\ngit add src/app.ts'}
+                      className="w-full px-3 py-2 rounded-[4px] border-2 border-ink/70 bg-[var(--term-bg)] text-[var(--term-fg)] font-mono-tabular text-xs leading-relaxed focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-ink-soft">
                       {t('builder.goalLabel')}
                     </span>
                     <textarea
@@ -301,6 +398,34 @@ export function LevelBuilderModal() {
                       className="w-full px-3 py-2 rounded-[4px] border-2 border-ink bg-[var(--term-bg)] text-[var(--term-fg)] font-mono-tabular text-xs leading-relaxed focus:outline-none"
                     />
                   </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold text-ink-soft">
+                        {t('builder.difficultyLabel')}
+                      </span>
+                      <select
+                        value={difficulty}
+                        onChange={(e) => setDifficulty(e.target.value as ChallengeDifficulty)}
+                        className="w-full h-8 px-2.5 rounded-[3px] border border-pencil-mark bg-slip text-xs text-ink focus:outline-none focus:border-ink"
+                      >
+                        <option value="intermediate">{t('map.challengeDiffIntermediate')}</option>
+                        <option value="hard">{t('map.challengeDiffHard')}</option>
+                        <option value="expert">{t('map.challengeDiffExpert')}</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold text-ink-soft">
+                        {t('builder.authorLabel')}
+                      </span>
+                      <Input
+                        value={authorHandle}
+                        onChange={(e) => setAuthorHandle(e.target.value)}
+                        placeholder="@your-github"
+                        className="text-xs font-sans"
+                      />
+                    </label>
+                  </div>
 
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-ink-soft">

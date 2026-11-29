@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialWorld, executeCommand } from '@/engine/gitEngine';
 import { stamp } from '@/lib/ink/art/rubber-stamp';
-import { ALL_CHAPTERS, ALL_LEVELS } from '@/levels/registry';
+import { ALL_CHAPTERS, ALL_LEVELS, CORE_CHAPTERS, CORE_LEVELS } from '@/levels/registry';
 import { CHAPTERS_EN, getLocalizedChapter, getLocalizedLevel, LEVELS_EN } from '../index';
 import { messages } from '../messages';
 
@@ -27,8 +27,9 @@ describe('i18n Completeness & Bilingual Audit', () => {
     }
   });
 
-  it('provides English translations for all 10 chapters', () => {
-    expect(ALL_CHAPTERS.length).toBe(10);
+  it('provides English translations for all core and challenge chapters', () => {
+    expect(CORE_CHAPTERS.length).toBe(10);
+    expect(ALL_CHAPTERS.length).toBeGreaterThanOrEqual(11);
     for (const ch of ALL_CHAPTERS) {
       expect(CHAPTERS_EN[ch.id], `Missing English chapter translation for ${ch.id}`).toBeDefined();
       const localized = getLocalizedChapter(ch, 'en');
@@ -37,10 +38,12 @@ describe('i18n Completeness & Bilingual Audit', () => {
     }
   });
 
-  it('provides complete English translations for all 49 built-in levels', () => {
-    expect(ALL_LEVELS.length).toBe(49);
+  it('provides complete English translations for all built-in and challenge levels', () => {
+    expect(CORE_LEVELS.length).toBe(49);
+    expect(ALL_LEVELS.length).toBeGreaterThanOrEqual(54);
     for (const level of ALL_LEVELS) {
-      expect(LEVELS_EN[level.id], `Missing English level translation for ${level.id}`).toBeDefined();
+      const hasEn = Boolean(level.i18n?.en || LEVELS_EN[level.id]);
+      expect(hasEn, `Missing English level translation for ${level.id}`).toBe(true);
       const enLevel = getLocalizedLevel(level, 'en');
       expect(enLevel.title.length).toBeGreaterThan(0);
       expect(enLevel.subtitle.length).toBeGreaterThan(0);

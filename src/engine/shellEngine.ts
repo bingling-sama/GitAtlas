@@ -1013,8 +1013,24 @@ function handleWorkingTreeGit(
           gitMutation: false,
         };
       }
-      nextShell.files = { ...top.files };
-      nextShell.stagedFiles = { ...top.stagedFiles };
+      if (top.baseFiles) {
+        const mergedFiles = { ...nextShell.files };
+        const allPaths = new Set([...Object.keys(top.baseFiles), ...Object.keys(top.files)]);
+        for (const p of allPaths) {
+          const baseVal = top.baseFiles[p];
+          const stashVal = top.files[p];
+          if (baseVal === stashVal) continue;
+          if (stashVal === undefined) {
+            delete mergedFiles[p];
+          } else {
+            mergedFiles[p] = stashVal;
+          }
+        }
+        nextShell.files = mergedFiles;
+      } else {
+        nextShell.files = { ...top.files };
+      }
+      nextShell.stagedFiles = { ...nextShell.stagedFiles, ...top.stagedFiles };
       if (action === "pop") nextShell.stashes.shift();
       const statusHeader = executeCommand(world, "git status", locale).output;
       const statusBody = getConflictAwareStatusLines(world, nextShell, locale);
@@ -1105,6 +1121,7 @@ function handleWorkingTreeGit(
       message: msg,
       branch,
       files: { ...nextShell.files },
+      baseFiles: { ...nextShell.committedFiles },
       stagedFiles: { ...nextShell.stagedFiles },
     });
     nextShell.files = { ...nextShell.committedFiles };

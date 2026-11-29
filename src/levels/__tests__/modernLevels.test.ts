@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compareWorlds } from '@/engine/comparator';
 import {
   ALL_CHAPTERS,
-  ALL_LEVELS,
+  CORE_LEVELS,
   buildLevelWorlds,
   runLevelSteps,
   runShellLevelSteps,
@@ -12,9 +12,9 @@ import type { LevelDefinition } from '../schema';
 const MODERN_LEVELS = ALL_CHAPTERS.filter((c) => c.track === 'modern').flatMap((c) => c.levels);
 
 describe('Modern Extensions Track & Custom Level Builder Verification', () => {
-  it('registers all 15 modern, workspace & debug levels (49 total built-in levels)', () => {
+  it('registers all 15 modern, workspace & debug levels (49 total core tutorial levels)', () => {
     expect(MODERN_LEVELS.length).toBe(15);
-    expect(ALL_LEVELS.length).toBe(49);
+    expect(CORE_LEVELS.length).toBe(49);
   });
 
   for (const level of MODERN_LEVELS) {

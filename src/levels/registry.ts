@@ -21,9 +21,10 @@ import { chapter9Workspace } from './modern/chapter9Workspace';
 import { chapter10Debug } from './modern/chapter10Debug';
 import { chapter6PushPull } from './remote/chapter6PushPull';
 import { chapter7AdvancedRemote } from './remote/chapter7AdvancedRemote';
+import { CHALLENGE_CHAPTERS } from './challenges';
 import type { BuiltLevelWorlds, ChapterDefinition, LevelDefinition, LevelStep } from './schema';
 
-export const ALL_CHAPTERS: ChapterDefinition[] = [
+export const CORE_CHAPTERS: ChapterDefinition[] = [
   chapter1Intro,
   chapter2Rampup,
   chapter3Move,
@@ -36,6 +37,12 @@ export const ALL_CHAPTERS: ChapterDefinition[] = [
   chapter10Debug,
 ];
 
+export const ALL_CHAPTERS: ChapterDefinition[] = [
+  ...CORE_CHAPTERS,
+  ...CHALLENGE_CHAPTERS,
+];
+
+export const CORE_LEVELS: LevelDefinition[] = CORE_CHAPTERS.flatMap((c) => c.levels);
 export const ALL_LEVELS: LevelDefinition[] = ALL_CHAPTERS.flatMap((c) => c.levels);
 
 const levelByIdMap = new Map<string, LevelDefinition>(ALL_LEVELS.map((l) => [l.id, l]));
@@ -144,40 +151,111 @@ export function runLevelSteps(
   return curr;
 }
 
-/** Runs a sequence of shell/git commands against a (WorldState, ShellState) pair */
+/** Runs a sequence of shell/git/structured LevelSteps against a (WorldState, ShellState) pair */
 export function runShellLevelSteps(
   startWorld: WorldState,
   startShell: ShellState,
-  steps: string[],
+  steps: LevelStep[],
   executedSubcommands?: Set<string>
 ): { world: WorldState; shell: ShellState } {
   let currWorld = cloneWorld(startWorld);
   let currShell = cloneShellState(startShell);
+  const originShellByBranch: { shell: ShellState | null } = { shell: null };
 
-  for (const raw of steps) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const res = executeShellLine(currWorld, currShell, trimmed, {
-      locale: 'zh',
-      commandHistory: [],
-      mode: 'level',
-      activeLevelId: null,
-      stepCount: 0,
-      completedLevels: 0,
-      totalLevels: 0,
-      optimalLevels: 0,
-    });
-    for (const sub of res.executedGitSubcommands) {
-      executedSubcommands?.add(sub);
-    }
-    // Note: `git merge` intentionally returns ok=false when entering a conflict state; allow it when pendingOp is set!
-    if (!res.ok && !res.shell.pendingOp) {
-      throw new Error(
-        `Shell level step "${trimmed}" failed: ${res.output.map((o) => o.text).join(' | ')}`
+  const makeCtx = () => ({
+    locale: 'zh' as const,
+    commandHistory: [] as string[],
+    mode: 'level' as const,
+    activeLevelId: null,
+    stepCount: 0,
+    completedLevels: 0,
+    totalLevels: 0,
+    optimalLevels: 0,
+  });
+
+  for (const step of steps) {
+    if (typeof step === 'string') {
+      const trimmed = step.trim();
+      if (!trimmed) continue;
+      const res = executeShellLine(currWorld, currShell, trimmed, makeCtx());
+      for (const sub of res.executedGitSubcommands) {
+        executedSubcommands?.add(sub);
+      }
+      // Note: `git merge` / `git rebase` intentionally return ok=false when entering a conflict state; allow it when pendingOp is set!
+      if (!res.ok && !res.shell.pendingOp) {
+        throw new Error(
+          `Shell level step "${trimmed}" failed: ${res.output.map((o) => o.text).join(' | ')}`
+        );
+      }
+      currWorld = res.world;
+      currShell = res.shell;
+    } else if (step.type === 'interactive-rebase') {
+      executedSubcommands?.add('rebase');
+      const resolved = resolveRef(currWorld.local, step.onto);
+      if (!resolved.ok) {
+        throw new Error(`Interactive rebase onto "${step.onto}" failed: ${resolved.error}`);
+      }
+      const res = applyInteractiveRebase(
+        currWorld,
+        resolved.commitId,
+        step.instructions ?? step.picks ?? [],
+        step.sourceBranch ?? null
+      );
+      if (!res.ok) {
+        throw new Error(`Interactive rebase step failed`);
+      }
+      currWorld = res.world;
+      const headTree = getHeadTree(currWorld);
+      currShell = {
+        ...currShell,
+        files: { ...headTree },
+        committedFiles: { ...headTree },
+        stagedFiles: {},
+      };
+    } else if (step.type === 'origin-cmd') {
+      if (!currWorld.origin) {
+        throw new Error(`origin-cmd "${step.cmd}" requires origin repo to exist`);
+      }
+      syncCommitSeq(currWorld);
+      const tempWorld: WorldState = { local: currWorld.origin, origin: null };
+      const res = executeCommand(tempWorld, step.cmd);
+      if (!res.ok) {
+        throw new Error(
+          `origin-cmd "${step.cmd}" failed: ${res.output.map((o) => o.text).join(' | ')}`
+        );
+      }
+      currWorld.origin = res.world.local;
+      syncCommitSeq(currWorld);
+      originShellByBranch.shell = null;
+    } else if (step.type === 'origin-shell') {
+      if (!currWorld.origin) {
+        throw new Error(`origin-shell "${step.cmd}" requires origin repo to exist`);
+      }
+      syncCommitSeq(currWorld);
+      const tempWorld: WorldState = { local: currWorld.origin, origin: null };
+      if (!originShellByBranch.shell) {
+        originShellByBranch.shell = createInitialShellState(
+          getHeadCommitId(tempWorld.local),
+          getHeadTree(tempWorld)
+        );
+      }
+      const res = executeShellLine(tempWorld, originShellByBranch.shell, step.cmd, makeCtx());
+      if (!res.ok && !res.shell.pendingOp) {
+        throw new Error(
+          `origin-shell "${step.cmd}" failed: ${res.output.map((o) => o.text).join(' | ')}`
+        );
+      }
+      currWorld.origin = res.world.local;
+      originShellByBranch.shell = res.shell;
+      syncCommitSeq(currWorld);
+    } else if (step.type === 'lock-origin-branch') {
+      if (!currWorld.origin) {
+        throw new Error(`lock-origin-branch requires origin repo to exist`);
+      }
+      currWorld.origin.lockedBranches = Array.from(
+        new Set([...(currWorld.origin.lockedBranches ?? []), step.branch])
       );
     }
-    currWorld = res.world;
-    currShell = res.shell;
   }
 
   return { world: currWorld, shell: currShell };
@@ -213,16 +291,16 @@ export function buildLevelWorlds(
     getHeadTree(initialWorld)
   );
 
-  if (level.setupShellSteps && level.setupShellSteps.length > 0) {
+  const usesShellMode = Boolean(level.setupShellSteps && level.setupShellSteps.length > 0);
+  if (usesShellMode && level.setupShellSteps) {
     const seeded = runShellLevelSteps(initialWorld, initialShell, level.setupShellSteps);
     initialWorld = seeded.world;
     initialShell = seeded.shell;
   }
 
-  const goalWorld =
-    level.setupShellSteps && level.setupShellSteps.length > 0 && level.goalSteps.every((s) => typeof s === 'string')
-      ? runShellLevelSteps(initialWorld, initialShell, level.goalSteps as string[]).world
-      : runLevelSteps(initialWorld, level.goalSteps);
+  const goalWorld = usesShellMode
+    ? runShellLevelSteps(initialWorld, initialShell, level.goalSteps).world
+    : runLevelSteps(initialWorld, level.goalSteps);
 
   const built = { initialWorld, goalWorld, initialShell };
   if (useCache) {

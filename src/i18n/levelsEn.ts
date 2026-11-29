@@ -53,6 +53,14 @@ export const CHAPTERS_EN: Record<string, ChapterTranslation> = {
     title: 'Debugging & History Forensics',
     subtitle: 'Track down buggy commits with git blame, log, and binary-search bisect',
   },
+  'challenges-builtin': {
+    title: 'Featured Challenges',
+    subtitle: 'Real-world dirty workspace cleanup, history rewriting, conflict & remote coordination',
+  },
+  'challenges-community': {
+    title: 'Community Challenges',
+    subtitle: 'Scenario challenges contributed by the community via GitHub Pull Requests',
+  },
 };
 
 export const LEVELS_EN: Record<string, LevelTranslation> = {

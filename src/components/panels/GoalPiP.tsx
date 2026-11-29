@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Circle,
   CircleCheck,
   Lightbulb,
   Maximize2,
@@ -25,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { AppIcon, useTransientIcon, type IconInput } from '@/components/ui/morph-icon';
 import { Paper } from '@/components/ui/paper';
+import { evaluateCompareChecks } from '@/engine/comparator';
 import { getLocalizedLevel, useI18n } from '@/i18n';
 import { getLevelById } from '@/levels/registry';
 import { useUIStore, type GoalDockMode } from '@/store/useUIStore';
@@ -55,6 +58,10 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
   const { locale, t } = useI18n();
   const mode = useWorkspaceStore((s) => s.mode);
   const activeLevelId = useWorkspaceStore((s) => s.activeLevelId);
+  const world = useWorkspaceStore((s) => s.world);
+  const initialWorld = useWorkspaceStore((s) => s.initialWorld);
+  const shell = useWorkspaceStore((s) => s.shell);
+  const executedSubcommands = useWorkspaceStore((s) => s.executedSubcommands);
   const goalWorld = useWorkspaceStore((s) => s.goalWorld);
   const levelCompleted = useWorkspaceStore((s) => s.levelCompleted);
 
@@ -125,6 +132,38 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
   const rawLevel = activeLevelId ? getLevelById(activeLevelId) : undefined;
   const showHeadInGoal = Boolean(rawLevel?.compareOptions?.compareHead);
   const hasRemoteGoal = Boolean(goalWorld?.origin);
+  const showLiveChecklist = Boolean(
+    rawLevel?.challenge ||
+      rawLevel?.compareOptions?.expectedOriginFiles ||
+      rawLevel?.compareOptions?.forbiddenOriginFiles ||
+      rawLevel?.compareOptions?.expectedHeadFiles ||
+      rawLevel?.compareOptions?.requireCleanWorkingTree ||
+      rawLevel?.compareOptions?.requireEmptyStash ||
+      rawLevel?.compareOptions?.requireNoConflicts
+  );
+
+  const liveChecks = useMemo(() => {
+    if (!showLiveChecklist || !goalWorld || !rawLevel) return [];
+    return evaluateCompareChecks(
+      world,
+      goalWorld,
+      initialWorld,
+      rawLevel.compareOptions,
+      new Set(executedSubcommands),
+      locale,
+      shell
+    );
+  }, [
+    showLiveChecklist,
+    world,
+    goalWorld,
+    initialWorld,
+    rawLevel,
+    executedSubcommands,
+    locale,
+    shell,
+  ]);
+  const passedChecksCount = liveChecks.filter((c) => c.passed).length;
 
   // Content-adaptive default dimensions based on the goal DAG's true bounding box
   const autoSize = useMemo(() => {
@@ -631,6 +670,39 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                     </div>
                   </div>
 
+                  {liveChecks.length > 0 && (
+                    <div className="rounded-[3px] border border-ink/15 bg-paper/75 px-2.5 py-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-ink">
+                        <span>{t('goal.checklistTitle')}</span>
+                        <span className="font-mono-tabular text-pencil-text">
+                          {t('goal.checklistProgress', {
+                            done: passedChecksCount,
+                            total: liveChecks.length,
+                          })}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 max-h-20 overflow-y-auto">
+                        {liveChecks.map((item) => (
+                          <div
+                            key={item.id}
+                            className={`flex items-center gap-1.5 text-[11px] leading-snug ${
+                              item.passed ? 'text-green font-medium' : 'text-ink-soft'
+                            }`}
+                          >
+                            <AppIcon
+                              icon={item.passed ? Check : Circle}
+                              size={11}
+                              className={`size-2.5 shrink-0 ${
+                                item.passed ? 'text-green' : 'text-pencil-text'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <AnimatePresence initial={false}>
                     {visibleHints.length > 0 && (
                       <motion.div
@@ -884,6 +956,40 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
                   </div>
                 </motion.div>
 
+                {/* Live Acceptance Checklist (for Challenge & Working-Tree levels) */}
+                {liveChecks.length > 0 && (
+                  <div className="mx-2.5 mb-1.5 rounded-[3px] border border-ink/15 bg-paper/75 px-2 py-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-ink">
+                      <span>{t('goal.checklistTitle')}</span>
+                      <span className="font-mono-tabular text-pencil-text">
+                        {t('goal.checklistProgress', {
+                          done: passedChecksCount,
+                          total: liveChecks.length,
+                        })}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5 max-h-24 overflow-y-auto">
+                      {liveChecks.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`flex items-center gap-1.5 text-[11px] leading-snug ${
+                            item.passed ? 'text-green font-medium' : 'text-ink-soft'
+                          }`}
+                        >
+                          <AppIcon
+                            icon={item.passed ? Check : Circle}
+                            size={11}
+                            className={`size-2.5 shrink-0 ${
+                              item.passed ? 'text-green' : 'text-pencil-text'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Footer: PAR badge + Hint reveal + Smooth unfolding hints */}
                 <div className="px-3 pb-2.5 pt-0.5">
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-2">
@@ -1078,6 +1184,40 @@ export function GoalPiP({ isMobile = false, isKeyboardOpen = false, stageRef }: 
               </div>
             )}
           </div>
+
+          {/* Live Acceptance Checklist in expanded modal (essential on mobile) */}
+          {liveChecks.length > 0 && (
+            <div className="rounded-[4px] border border-ink/20 bg-paper/80 px-3 py-2 space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                <span>{t('goal.checklistTitle')}</span>
+                <span className="font-mono-tabular text-pencil-text">
+                  {t('goal.checklistProgress', {
+                    done: passedChecksCount,
+                    total: liveChecks.length,
+                  })}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 max-h-28 overflow-y-auto">
+                {liveChecks.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-1.5 text-xs ${
+                      item.passed ? 'text-green font-medium' : 'text-ink-soft'
+                    }`}
+                  >
+                    <AppIcon
+                      icon={item.passed ? Check : Circle}
+                      size={12}
+                      className={`size-3 shrink-0 ${
+                        item.passed ? 'text-green' : 'text-pencil-text'
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Hints & PAR section (always accessible in modal, especially essential on mobile) */}
           <div className="rounded-[4px] border border-ink/20 bg-sticky-yellow/45 px-3 py-2 space-y-1.5">

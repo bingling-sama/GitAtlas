@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "challenge:new": "node scripts/new-challenge.mjs",
+    "challenge:test": "vitest run src/levels/__tests__/challenges.test.ts",
     "cf:deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {

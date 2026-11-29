@@ -5,6 +5,8 @@ import {
   Check,
   CircleCheck,
   Cloud,
+  ExternalLink,
+  Flame,
   FlaskConical,
   Layers,
   Plus,
@@ -23,14 +25,34 @@ import {
 import { AppIcon } from '@/components/ui/morph-icon';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getLocalizedChapter, getLocalizedLevel, useI18n } from '@/i18n';
+import { BUILTIN_CHALLENGES, COMMUNITY_CHALLENGES } from '@/levels/challenges';
 import { ALL_CHAPTERS, ALL_LEVELS, getChapterById, getLevelById } from '@/levels/registry';
-import type { ChapterDefinition } from '@/levels/schema';
+import type {
+  ChallengeDifficulty,
+  ChallengeTag,
+  ChapterDefinition,
+  LevelDefinition,
+} from '@/levels/schema';
 import { useCustomLevelsStore } from '@/store/useCustomLevelsStore';
 import { useProgressStore } from '@/store/useProgressStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
-type LevelMapTab = 'main' | 'remote' | 'modern';
+type LevelMapTab = 'main' | 'remote' | 'modern' | 'challenge';
+
+const CHALLENGE_PR_URL =
+  'https://github.com/booling-cn/GitAtlas/blob/main/docs/CONTRIBUTING_CHALLENGES.md';
+
+function getDifficultyBadgeClass(diff: ChallengeDifficulty): string {
+  switch (diff) {
+    case 'intermediate':
+      return 'border-green/50 bg-sticky-green/55 text-ink';
+    case 'hard':
+      return 'border-hi-deep/60 bg-sticky-yellow/65 text-ink';
+    case 'expert':
+      return 'border-red/50 bg-sticky-pink/60 text-ink';
+  }
+}
 
 function getTabForLevel(
   mode: 'level' | 'sandbox',
@@ -66,6 +88,7 @@ export function LevelMapModal() {
 
   const targetTab = getTabForLevel(mode, activeLevelId, customLevels);
   const [activeTab, setActiveTab] = useState<LevelMapTab>(targetTab);
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | ChallengeDifficulty>('all');
   const scrollRef = useRef<HTMLDivElement>(null);
   const currentLevelRef = useRef<HTMLElement | null>(null);
   const pendingLocateRef = useRef(false);
@@ -124,10 +147,141 @@ export function LevelMapModal() {
   const mainChapters = ALL_CHAPTERS.filter((c) => c.track === 'main');
   const remoteChapters = ALL_CHAPTERS.filter((c) => c.track === 'remote');
   const modernChapters = ALL_CHAPTERS.filter((c) => c.track === 'modern');
+  const challengeChapters = ALL_CHAPTERS.filter((c) => c.track === 'challenge');
 
   const mainCount = mainChapters.reduce((sum, c) => sum + c.levels.length, 0);
   const remoteCount = remoteChapters.reduce((sum, c) => sum + c.levels.length, 0);
   const modernCount = modernChapters.reduce((sum, c) => sum + c.levels.length, 0);
+  const challengeCount = challengeChapters.reduce((sum, c) => sum + c.levels.length, 0);
+
+  const getDiffLabel = (diff: ChallengeDifficulty) => {
+    if (diff === 'intermediate') return t('map.challengeDiffIntermediate');
+    if (diff === 'hard') return t('map.challengeDiffHard');
+    return t('map.challengeDiffExpert');
+  };
+
+  const getTagLabel = (tag: ChallengeTag) => {
+    switch (tag) {
+      case 'workspace':
+        return t('map.challengeTagWorkspace');
+      case 'remote':
+        return t('map.challengeTagRemote');
+      case 'conflict':
+        return t('map.challengeTagConflict');
+      case 'history':
+        return t('map.challengeTagHistory');
+      case 'rescue':
+        return t('map.challengeTagRescue');
+    }
+  };
+
+  const filterChallenges = (list: LevelDefinition[]) =>
+    difficultyFilter === 'all'
+      ? list
+      : list.filter((lvl) => lvl.challenge?.difficulty === difficultyFilter);
+
+  const renderChallengeCards = (list: LevelDefinition[]) => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+      {list.map((rawLevel) => {
+        const level = getLocalizedLevel(rawLevel, locale);
+        const rec = records[level.id];
+        const isCurrent = mode === 'level' && activeLevelId === level.id;
+        const meta = level.challenge;
+        return (
+          <button
+            key={level.id}
+            ref={
+              isCurrent
+                ? (el) => {
+                    currentLevelRef.current = el;
+                  }
+                : undefined
+            }
+            type="button"
+            onClick={() => startLevel(level.id, { openIntro: true })}
+            className={`text-left p-3 rounded-[3px] border transition-[border-color,transform,box-shadow,background-color] duration-150 cursor-pointer flex flex-col gap-1.5 active:scale-[0.985] ${
+              isCurrent
+                ? 'border-marker bg-sticky-yellow/35 ring-2 ring-marker/30'
+                : 'border-pencil-mark/60 bg-slip hover:border-ink hover:-translate-y-0.5 hover:shadow-xs'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {meta && (
+                    <span
+                      className={`inline-flex items-center px-1.5 py-0.5 rounded-[2px] border text-[10px] font-bold leading-none ${getDifficultyBadgeClass(
+                        meta.difficulty
+                      )}`}
+                    >
+                      {getDiffLabel(meta.difficulty)}
+                    </span>
+                  )}
+                  <span className="font-mono-tabular text-[11px] font-semibold text-pencil-text">
+                    {t('map.levelMeta', {
+                      id: level.id.toUpperCase(),
+                      par: level.optimalSteps,
+                    })}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-ink mt-1 truncate">{level.title}</div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {rec?.isOptimal && (
+                  <AppIcon
+                    icon={Award}
+                    size={16}
+                    className="size-4 text-marker"
+                    label={t('map.optimalAria')}
+                  />
+                )}
+                {rec?.completed && (
+                  <AppIcon
+                    icon={CircleCheck}
+                    size={16}
+                    className="size-4 text-green"
+                    label={t('map.completedAria')}
+                  />
+                )}
+              </div>
+            </div>
+
+            <p className="text-xs text-ink-soft line-clamp-2">{level.subtitle}</p>
+
+            {meta && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {meta.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-1.5 py-0.5 rounded-[2px] border border-pencil-mark/50 bg-paper/70 text-[10px] font-medium text-ink-soft"
+                  >
+                    {getTagLabel(tag)}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-auto pt-1 flex items-center justify-between gap-2 text-[11px]">
+              {meta?.author ? (
+                <span className="text-pencil-text truncate">
+                  {t('map.challengeAuthor', {
+                    name: meta.author.github ? `@${meta.author.github}` : meta.author.name,
+                  })}
+                </span>
+              ) : (
+                <span />
+              )}
+              {rec?.completed && (
+                <span className="font-mono-tabular text-green font-semibold shrink-0">
+                  {t('map.bestRecord', { steps: rec.bestSteps })}
+                </span>
+              )}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const renderChapterList = (
     chapters: ChapterDefinition[],
@@ -298,14 +452,14 @@ export function LevelMapModal() {
         <Tabs
           value={activeTab}
           onValueChange={(v) => {
-            setActiveTab(v as 'main' | 'remote' | 'modern');
+            setActiveTab(v as LevelMapTab);
             if (scrollRef.current) {
               scrollRef.current.scrollTop = 0;
             }
           }}
           className="flex-1 min-h-0 flex flex-col mt-1"
         >
-          <TabsList className="shrink-0">
+          <TabsList className="shrink-0 flex-wrap">
             <TabsTrigger value="main" seed="tab-main" className="text-sm cursor-pointer">
               <AppIcon icon={Layers} size={14} className="size-3.5" />
               <span>{t('map.tabMain', { count: mainCount })}</span>
@@ -317,6 +471,10 @@ export function LevelMapModal() {
             <TabsTrigger value="modern" seed="tab-modern" className="text-sm cursor-pointer">
               <AppIcon icon={Sparkles} size={14} className="size-3.5" />
               <span>{t('map.tabModern', { count: modernCount + customLevels.length })}</span>
+            </TabsTrigger>
+            <TabsTrigger value="challenge" seed="tab-challenge" className="text-sm cursor-pointer">
+              <AppIcon icon={Flame} size={14} className="size-3.5 text-marker" />
+              <span>{t('map.tabChallenge', { count: challengeCount })}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -439,6 +597,114 @@ export function LevelMapModal() {
                       );
                     })}
                   </div>
+                )}
+              </section>
+            </TabsContent>
+
+            <TabsContent value="challenge" className="space-y-5 m-0">
+              {/* Difficulty filter pills + PR contribution callout */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[4px] border border-pencil-mark/60 bg-sticky-yellow/25 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['all', 'intermediate', 'hard', 'expert'] as const).map((diff) => {
+                    const active = difficultyFilter === diff;
+                    const label =
+                      diff === 'all' ? t('map.challengeFilterAll') : getDiffLabel(diff);
+                    return (
+                      <button
+                        key={diff}
+                        type="button"
+                        onClick={() => setDifficultyFilter(diff)}
+                        className={`px-2.5 py-1 rounded-[3px] text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'border-ink bg-ink text-paper'
+                            : 'border-pencil-mark/60 bg-slip text-ink hover:border-ink'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <a
+                  href={CHALLENGE_PR_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] border border-marker/60 bg-slip text-xs font-semibold text-marker hover:bg-sticky-yellow/40 transition-colors"
+                >
+                  <span>{t('map.challengePrBtn')}</span>
+                  <AppIcon icon={ExternalLink} size={12} className="size-3" />
+                </a>
+              </div>
+
+              {/* Built-in Featured Challenges */}
+              <section className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2 border-b border-pencil-mark/50 pb-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant="default" size="sm" seed="ch-chal-builtin" className="font-mono-tabular">
+                      {t('map.challengeSourceBuiltin')}
+                    </Badge>
+                    <h3 className="font-hand text-base font-bold text-ink">
+                      {locale === 'zh' ? '官方精选实战挑战' : 'Featured Challenges'}
+                    </h3>
+                  </div>
+                  <span className="font-mono-tabular text-xs text-pencil-text shrink-0">
+                    {BUILTIN_CHALLENGES.filter((l) => records[l.id]?.completed).length}/
+                    {BUILTIN_CHALLENGES.length}
+                  </span>
+                </div>
+                {filterChallenges(BUILTIN_CHALLENGES).length > 0 ? (
+                  renderChallengeCards(filterChallenges(BUILTIN_CHALLENGES))
+                ) : (
+                  <p className="text-xs text-ink-soft py-3">{t('map.challengeFilterEmpty')}</p>
+                )}
+              </section>
+
+              {/* Community Contributed Challenges */}
+              <section className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2 border-b border-pencil-mark/50 pb-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant="secondary" size="sm" seed="ch-chal-comm" className="font-mono-tabular">
+                      {t('map.challengeSourceCommunity')}
+                    </Badge>
+                    <h3 className="font-hand text-base font-bold text-ink">
+                      {locale === 'zh' ? '社区贡献挑战 (GitHub PR)' : 'Community Challenges (GitHub PR)'}
+                    </h3>
+                  </div>
+                  <span className="font-mono-tabular text-xs text-pencil-text shrink-0">
+                    {COMMUNITY_CHALLENGES.filter((l) => records[l.id]?.completed).length}/
+                    {COMMUNITY_CHALLENGES.length}
+                  </span>
+                </div>
+                {COMMUNITY_CHALLENGES.length === 0 ? (
+                  <div className="p-5 text-center rounded-[3px] border border-dashed border-pencil-mark bg-slip/70 space-y-2">
+                    <p className="text-xs text-ink-soft">{t('map.challengePrBanner')}</p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        seed="chal-open-builder"
+                        onClick={() => setLevelBuilderOpen(true)}
+                        className="text-xs cursor-pointer"
+                      >
+                        <AppIcon icon={Plus} size={13} className="size-3.5 text-marker" />
+                        <span>{t('map.openBuilder')}</span>
+                      </Button>
+                      <a
+                        href={CHALLENGE_PR_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-ink/40 bg-paper text-xs font-semibold text-ink hover:border-ink transition-colors"
+                      >
+                        <span>{t('map.challengePrBtn')}</span>
+                        <AppIcon icon={ExternalLink} size={12} className="size-3" />
+                      </a>
+                    </div>
+                  </div>
+                ) : filterChallenges(COMMUNITY_CHALLENGES).length > 0 ? (
+                  renderChallengeCards(filterChallenges(COMMUNITY_CHALLENGES))
+                ) : (
+                  <p className="text-xs text-ink-soft py-3">{t('map.challengeFilterEmpty')}</p>
                 )}
               </section>
             </TabsContent>

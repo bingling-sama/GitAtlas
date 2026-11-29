@@ -7,6 +7,8 @@ export interface StashEntry {
   message: string;
   branch: string;
   files: Record<string, string>;
+  /** Committed baseline when the stash was created so pop/apply only replays changed files */
+  baseFiles?: Record<string, string>;
   stagedFiles: Record<string, string | null>;
 }
 
