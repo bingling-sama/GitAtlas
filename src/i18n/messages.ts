@@ -26,6 +26,8 @@ export const messages = {
     'app.lightTheme': '浅色模式',
     'app.darkTheme': '暗色模式',
     'app.switchLangMenu': 'Switch to English',
+    'app.github': 'GitHub 仓库',
+    'app.githubTitle': '访问 GitAtlas 的 GitHub 仓库',
 
     // Cheatsheet UI & command descriptions
     'cheat.searchPlaceholder': '搜索命令或关键词（如 stash / 冲突 / push）...',
@@ -503,6 +505,8 @@ export const messages = {
     'app.lightTheme': 'Light theme',
     'app.darkTheme': 'Dark theme',
     'app.switchLangMenu': '切换为中文',
+    'app.github': 'GitHub Repo',
+    'app.githubTitle': 'View GitAtlas on GitHub',
 
     // Cheatsheet UI & command descriptions
     'cheat.searchPlaceholder': 'Search commands or keywords (e.g. stash, conflict, push)...',

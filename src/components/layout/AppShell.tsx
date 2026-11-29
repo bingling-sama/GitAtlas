@@ -55,6 +55,26 @@ import { useThemeStore } from '@/store/useThemeStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
+const GITHUB_REPO_URL = 'https://github.com/bingling-sama/GitAtlas';
+
+function GitHubIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.1}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+      <path d="M9 18c-4.51 2-5-2-7-2" />
+    </svg>
+  );
+}
+
 export function AppShell() {
   const { locale, toggleLocale, t } = useI18n();
   const isMobile = useIsMobile();
@@ -352,6 +372,17 @@ export function AppShell() {
                         />
                         <span>{t('app.switchLangMenu')}</span>
                       </button>
+                      <div className="h-px bg-pencil-mark/40 my-1" />
+                      <a
+                        href={GITHUB_REPO_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-[3px] text-left text-ink hover:bg-ink/8 active:bg-ink/12 cursor-pointer"
+                      >
+                        <GitHubIcon className="size-4 text-ink shrink-0" />
+                        <span>{t('app.github')}</span>
+                      </a>
                     </Paper>
                   </motion.div>
                 )}
@@ -472,6 +503,27 @@ export function AppShell() {
                 className="size-3.5 text-ink-you"
               />
               <span>{locale === 'zh' ? 'EN' : '中文'}</span>
+            </Button>
+
+            {/* GitHub Repository Link */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              seed="btn-github"
+              className="text-xs cursor-pointer"
+              title={t('app.githubTitle')}
+              aria-label={t('app.githubTitle')}
+            >
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="relative z-10 inline-flex items-center justify-center">
+                  <GitHubIcon className="size-3.5 text-ink" />
+                </span>
+              </a>
             </Button>
           </div>
         )}
