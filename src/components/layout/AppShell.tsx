@@ -18,6 +18,7 @@ import {
   Undo2,
 } from 'lucide';
 import { GitCanvas } from '@/components/canvas/GitCanvas';
+import { LevelStatsBadge } from '@/components/canvas/LevelStatsBadge';
 import { LevelIntroModal } from '@/components/modals/LevelIntroModal';
 import { GoalPiP } from '@/components/panels/GoalPiP';
 import { AuthenticTerminal } from '@/components/terminal/AuthenticTerminal';
@@ -50,7 +51,9 @@ import { AppIcon, useTransientIcon } from '@/components/ui/morph-icon';
 import { Paper } from '@/components/ui/paper';
 import { GitCheatsheetPanel } from '@/components/panels/GitCheatsheetPanel';
 import { getLocalizedLevel, useI18n } from '@/i18n';
-import { getChapterById, getLevelById } from '@/levels/registry';
+import { ALL_LEVELS, getChapterById, getLevelById } from '@/levels/registry';
+import { fetchLevelStats } from '@/lib/counter';
+import { useLevelStatsStore } from '@/store/useLevelStatsStore';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -113,6 +116,19 @@ export function AppShell() {
   const rawLevel = activeLevelId ? getLevelById(activeLevelId) : undefined;
   const activeLevel = rawLevel ? getLocalizedLevel(rawLevel, locale) : undefined;
   const activeChapter = rawLevel ? getChapterById(rawLevel.chapterId) : undefined;
+
+  // 关卡统计打点：进入稳定关卡（内置 + 社区挑战）时打点并取回全局累计；
+  // ref 防同一关卡在挂载/切关过程中重复 +1，切走再切回会重新计一次。
+  const countedLevelRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (mode !== 'level' || !activeLevelId) return;
+    if (!ALL_LEVELS.some((l) => l.id === activeLevelId)) return;
+    if (countedLevelRef.current === activeLevelId) return;
+    countedLevelRef.current = activeLevelId;
+    void fetchLevelStats(activeLevelId).then((stats) => {
+      if (stats) useLevelStatsStore.getState().setLevelStats(activeLevelId, stats);
+    });
+  }, [mode, activeLevelId]);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const canvasStageRef = useRef<HTMLElement>(null);
@@ -544,6 +560,7 @@ export function AppShell() {
             } ${isResizing ? '' : 'transition-[height] duration-200 ease-out'}`}
           >
             <GitCanvas isMobile isKeyboardOpen={viewport.isKeyboardOpen} />
+            <LevelStatsBadge isMobile isKeyboardOpen={viewport.isKeyboardOpen} />
             <GoalPiP isMobile isKeyboardOpen={viewport.isKeyboardOpen} />
           </main>
 
@@ -619,6 +636,7 @@ export function AppShell() {
           >
             <div className="order-2 flex-1 min-h-0 relative z-0">
               <GitCanvas />
+              <LevelStatsBadge isMobile={false} isKeyboardOpen={false} />
             </div>
 
             <GoalPiP stageRef={canvasStageRef} />
