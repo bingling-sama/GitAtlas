@@ -56,6 +56,15 @@ pnpm build        # 类型检查（tsc -b）与生产构建
 pnpm preview      # 本地预览 dist 产物
 ```
 
+### 访客统计打点
+
+线上环境会异步加载自建访客统计服务 [bingling-sama/counter](https://github.com/bingling-sama/counter)（Cloudflare Workers + D1、不蒜子兼容），仅上报 PV/UV 打点，不在页面上展示任何数字。脚本在页面 `load` 之后注入，不影响首屏渲染与 Lighthouse 指标；本地开发默认关闭。
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `VITE_COUNTER_BASE` | 统计服务地址，默认 `https://counter.booling.cn` |
+| `VITE_COUNTER_ENABLE` | 设为 `true` 时在本地开发环境强制开启打点 |
+
 ---
 
 ## 目录结构
@@ -137,6 +146,7 @@ GitAtlas 的交互式分支教学范式与经典关卡脉络重制自 [Learn Git
 | [class-variance-authority](https://github.com/joe-bell/cva) | 组件样式变体管理 | Apache-2.0 |
 | [clsx](https://github.com/lukeed/clsx) / [tailwind-merge](https://github.com/dcastil/tailwind-merge) / [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 类名拼接、合并与动画工具 | MIT |
 | [Vitest](https://github.com/vitest-dev/vitest) | 单元测试与关卡回归测试 | MIT |
+| [counter](https://github.com/bingling-sama/counter) | 自建访客统计打点（不蒜子兼容） | MIT |
 | [Yozai 字体](https://github.com/lxgw/yozai-font)（`@chinese-fonts/yozai`） | 界面手写体（网页分片包：MIT） | SIL OFL-1.1 |
 | [Maple Mono](https://github.com/subframe7536/maple-font)（`@chinese-fonts/maple-mono-cn`） | 终端等宽字体（网页分片包：MIT） | SIL OFL-1.1 |
 
