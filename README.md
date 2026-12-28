@@ -56,9 +56,12 @@ pnpm build        # 类型检查（tsc -b）与生产构建
 pnpm preview      # 本地预览 dist 产物
 ```
 
-### 访客统计打点
+### 访客统计
 
-线上环境会异步加载自建访客统计服务 [bingling-sama/counter](https://github.com/bingling-sama/counter)（Cloudflare Workers + D1、不蒜子兼容），仅上报 PV/UV 打点，不在页面上展示任何数字。脚本在页面 `load` 之后注入，不影响首屏渲染与 Lighthouse 指标；本地开发默认关闭。
+线上环境接入自建访客统计服务 [bingling-sama/counter](https://github.com/bingling-sama/counter)（Cloudflare Workers + D1、不蒜子兼容）：
+
+- **站点级打点**：页面 `load` 后异步注入 `counter.js` 上报 PV/UV，不影响首屏渲染与 Lighthouse 指标。
+- **关卡级浮层**：进入内置/社区挑战关卡时按 `path=/level/<id>` 打点并取回该关全局累计，DAG 画布右下角（移动端左下角）以一行小字显示「⚔ 挑战次数 · 人次」。自由沙盒、关卡编辑器与自建关卡不打点；请求失败或本地开发时不渲染浮层。
 
 | 环境变量 | 说明 |
 | --- | --- |
